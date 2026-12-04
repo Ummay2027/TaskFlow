@@ -1,0 +1,151 @@
+import { Ionicons } from "@expo/vector-icons";
+import { Tabs } from "expo-router";
+import { Pressable, StyleSheet, View } from "react-native";
+
+import Colors from "../../constants/colors";
+
+function GlassBackground() {
+  return <View pointerEvents="none" style={styles.glass} />;
+}
+
+function CustomTabButton({
+  children,
+  accessibilityState,
+  style,
+  onPress,
+  onLongPress,
+  accessibilityLabel,
+  testID,
+}) {
+  const isFocused = accessibilityState?.selected;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={accessibilityState}
+      accessibilityLabel={accessibilityLabel}
+      testID={testID}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      style={[style, styles.tabButton, isFocused && styles.activeTabButton]}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
+export default function PublicTabLayout() {
+  return (
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+
+        tabBarBackground: () => <GlassBackground />,
+
+        tabBarStyle: {
+          position: "absolute",
+          left: 20,
+          right: 20,
+          bottom: 18,
+          height: 76,
+          backgroundColor: "transparent",
+          borderTopWidth: 0,
+          elevation: 0,
+          paddingHorizontal: 8,
+          paddingTop: 7,
+          paddingBottom: 7,
+          borderRadius: 40,
+        },
+
+        tabBarActiveTintColor: Colors.primary,
+        tabBarInactiveTintColor: Colors.textSecondary,
+
+        tabBarButton: (props) => <CustomTabButton {...props} />,
+
+        tabBarItemStyle: {
+          flex: 1,
+          marginHorizontal: 5,
+          marginVertical: 4,
+        },
+
+        tabBarLabelStyle: {
+          fontSize: 11,
+          fontWeight: "600",
+          marginTop: 2,
+        },
+      }}
+    >
+      <Tabs.Screen
+        name="home"
+        options={{
+          title: "Home",
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons
+              name={focused ? "home" : "home-outline"}
+              color={color}
+              size={size + (focused ? 1 : 0)}
+            />
+          ),
+        }}
+      />
+
+      <Tabs.Screen
+        name="about"
+        options={{
+          title: "About",
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons
+              name={focused ? "checkmark-circle" : "checkmark-circle-outline"}
+              color={color}
+              size={size}
+            />
+          ),
+        }}
+      />
+
+      <Tabs.Screen
+        name="contact"
+        options={{
+          title: "Contact",
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons
+              name={focused ? "calendar" : "calendar-outline"}
+              color={color}
+              size={size}
+            />
+          ),
+        }}
+      />
+    </Tabs>
+  );
+}
+
+const styles = StyleSheet.create({
+  glass: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 40,
+    overflow: "hidden",
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
+    borderWidth: 1,
+    borderColor: "rgba(79, 70, 229, 0.22)",
+    backdropFilter: "blur(24px)",
+    WebkitBackdropFilter: "blur(24px)",
+    shadowColor: "#4F46E5",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.12,
+    shadowRadius: 20,
+  },
+
+  tabButton: {
+    flex: 1,
+    width: "100%",
+    borderRadius: 28,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
+
+  activeTabButton: {
+    backgroundColor: "rgba(79, 70, 229, 0.12)",
+  },
+});
