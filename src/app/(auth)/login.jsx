@@ -1,26 +1,122 @@
+import { Link, useRouter } from "expo-router";
 import { useState } from "react";
 import {
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 
+import BrandHeader from "../../components/BrandHeader";
 import Colors from "../../constants/colors";
 import Theme from "../../constants/theme";
+import { useAuth } from "../../context/AuthContext";
 
-import { Link } from "expo-router";
+const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL;
 
 export default function LoginScreen() {
+  const router = useRouter();
+  const { login } = useAuth();
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [errors, setErrors] = useState({});
+  const [loading, setLoading] = useState(false);
 
-  const handleLogin = () => {
-    console.log("Login pressed:", email);
+  const validateForm = () => {
+    const newErrors = {};
+    const trimmedEmail = email.trim();
+
+    if (!trimmedEmail) {
+      newErrors.email = "Email address is required.";
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      newErrors.email = "Please enter a valid email address.";
+    }
+
+    if (!password) {
+      newErrors.password = "Password is required.";
+    } else if (password.length < 8) {
+      newErrors.password = "Password must be at least 8 characters.";
+    }
+
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const handleLogin = async () => {
+    if (!validateForm()) return;
+
+    setErrors({});
+    setLoading(true);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setErrors({
+          server: data.message || "Login failed. Please try again.",
+        });
+        return;
+      }
+
+      if (!data.token || !data.user) {
+        setErrors({
+          server: "The server returned an invalid login response.",
+        });
+        return;
+      }
+
+      await login(data.token, data.user);
+
+      router.replace("/home");
+    } catch (error) {
+      console.error("Login request failed:", error);
+
+      setErrors({
+        server: "Unable to connect or save your session. Please try again.",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleEmailChange = (value) => {
+    setEmail(value);
+
+    if (errors.email || errors.server) {
+      setErrors((previous) => ({
+        ...previous,
+        email: "",
+        server: "",
+      }));
+    }
+  };
+
+  const handlePasswordChange = (value) => {
+    setPassword(value);
+
+    if (errors.password || errors.server) {
+      setErrors((previous) => ({
+        ...previous,
+        password: "",
+        server: "",
+      }));
+    }
   };
 
   return (
@@ -32,46 +128,60 @@ export default function LoginScreen() {
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.logoContainer}>
-          <View style={styles.logo}>
-            <Text style={styles.logoText}>T</Text>
-          </View>
-
-          <Text style={styles.title}>TaskFlow</Text>
-          <Text style={styles.subtitle}>Manage your work. Stay on track.</Text>
-        </View>
+        <BrandHeader />
 
         <View style={styles.form}>
           <Text style={styles.heading}>Welcome back</Text>
+
           <Text style={styles.description}>
             Sign in to continue to your account.
           </Text>
 
+          {errors.server ? (
+            <Text style={styles.errorText}>{errors.server}</Text>
+          ) : null}
+
           <Text style={styles.label}>Email address</Text>
+
           <TextInput
-            style={styles.input}
+            style={[styles.input, errors.email && styles.inputError]}
             placeholder="Enter your email"
             placeholderTextColor={Colors.textSecondary}
             value={email}
-            onChangeText={setEmail}
+            onChangeText={handleEmailChange}
             keyboardType="email-address"
             autoCapitalize="none"
             autoComplete="email"
           />
 
+          {errors.email ? (
+            <Text style={styles.errorText}>{errors.email}</Text>
+          ) : null}
+
           <Text style={styles.label}>Password</Text>
+
           <TextInput
-            style={styles.input}
+            style={[styles.input, errors.password && styles.inputError]}
             placeholder="Enter your password"
             placeholderTextColor={Colors.textSecondary}
             value={password}
-            onChangeText={setPassword}
+            onChangeText={handlePasswordChange}
             secureTextEntry
             autoComplete="current-password"
           />
 
-          <TouchableOpacity style={styles.button} onPress={handleLogin}>
-            <Text style={styles.buttonText}>Sign In</Text>
+          {errors.password ? (
+            <Text style={styles.errorText}>{errors.password}</Text>
+          ) : null}
+
+          <TouchableOpacity
+            style={[styles.button, loading && styles.buttonDisabled]}
+            onPress={handleLogin}
+            disabled={loading}
+          >
+            <Text style={styles.buttonText}>
+              {loading ? "Signing In..." : "Sign In"}
+            </Text>
           </TouchableOpacity>
 
           <View style={styles.registerContainer}>
@@ -97,34 +207,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     padding: Theme.spacing.lg,
-  },
-  logoContainer: {
-    alignItems: "center",
-    marginBottom: Theme.spacing.xl,
-  },
-  logo: {
-    width: 64,
-    height: 64,
-    borderRadius: Theme.radius.lg,
-    backgroundColor: Colors.primary,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  logoText: {
-    color: Colors.surface,
-    fontSize: 32,
-    fontWeight: "bold",
-  },
-  title: {
-    fontSize: Theme.fontSize.heading,
-    fontWeight: "bold",
-    color: Colors.text,
-    marginTop: Theme.spacing.md,
-  },
-  subtitle: {
-    fontSize: Theme.fontSize.md,
-    color: Colors.textSecondary,
-    marginTop: Theme.spacing.xs,
   },
   form: {
     width: "100%",
@@ -162,6 +244,15 @@ const styles = StyleSheet.create({
     color: Colors.text,
     backgroundColor: Colors.surface,
   },
+  inputError: {
+    borderColor: Colors.error,
+  },
+  errorText: {
+    color: Colors.error,
+    fontSize: Theme.fontSize.sm,
+    marginTop: -Theme.spacing.sm,
+    marginBottom: Theme.spacing.md,
+  },
   button: {
     height: 48,
     backgroundColor: Colors.primary,
@@ -169,6 +260,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     marginTop: Theme.spacing.sm,
+  },
+  buttonDisabled: {
+    opacity: 0.6,
   },
   buttonText: {
     color: Colors.surface,

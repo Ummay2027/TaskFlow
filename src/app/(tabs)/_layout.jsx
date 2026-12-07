@@ -1,8 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Tabs } from "expo-router";
+import { Redirect, Tabs } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import Colors from "../../constants/colors";
+import { useAuth } from "../../context/AuthContext";
 
 function GlassBackground() {
   return <View pointerEvents="none" style={styles.glass} />;
@@ -35,6 +36,16 @@ function CustomTabButton({
 }
 
 export default function PublicTabLayout() {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return null;
+  }
+
+  if (!isAuthenticated) {
+    return <Redirect href="/login" />;
+  }
+
   return (
     <Tabs
       screenOptions={{
