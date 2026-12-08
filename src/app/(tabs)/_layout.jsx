@@ -101,6 +101,16 @@ export default function PublicTabLayout() {
       />
 
       <Tabs.Screen
+        name="add-task"
+        options={{
+          title: "Add Task",
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="add-circle-outline" color={color} size={size + 3} />
+          ),
+        }}
+      />
+
+      <Tabs.Screen
         name="about"
         options={{
           title: "About",
