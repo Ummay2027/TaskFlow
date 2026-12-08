@@ -52,7 +52,7 @@ export default function AddTaskScreen() {
       Alert.alert("Success", "Your task has been created!", [
         {
           text: "OK",
-          onPress: () => router.replace("/home"),
+          onPress: () => router.replace("/tasks"),
         },
       ]);
     } catch (error) {

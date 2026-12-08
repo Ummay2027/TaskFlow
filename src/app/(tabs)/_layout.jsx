@@ -38,9 +38,7 @@ function CustomTabButton({
 export default function PublicTabLayout() {
   const { isAuthenticated, isLoading } = useAuth();
 
-  if (isLoading) {
-    return null;
-  }
+  if (isLoading) return null;
 
   if (!isAuthenticated) {
     return <Redirect href="/login" />;
@@ -50,9 +48,7 @@ export default function PublicTabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-
         tabBarBackground: () => <GlassBackground />,
-
         tabBarStyle: {
           position: "absolute",
           left: 20,
@@ -67,18 +63,14 @@ export default function PublicTabLayout() {
           paddingBottom: 7,
           borderRadius: 40,
         },
-
         tabBarActiveTintColor: Colors.primary,
         tabBarInactiveTintColor: Colors.textSecondary,
-
         tabBarButton: (props) => <CustomTabButton {...props} />,
-
         tabBarItemStyle: {
           flex: 1,
           marginHorizontal: 5,
           marginVertical: 4,
         },
-
         tabBarLabelStyle: {
           fontSize: 11,
           fontWeight: "600",
@@ -94,7 +86,21 @@ export default function PublicTabLayout() {
             <Ionicons
               name={focused ? "home" : "home-outline"}
               color={color}
-              size={size + (focused ? 1 : 0)}
+              size={size}
+            />
+          ),
+        }}
+      />
+
+      <Tabs.Screen
+        name="tasks"
+        options={{
+          title: "Tasks",
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons
+              name={focused ? "list" : "list-outline"}
+              color={color}
+              size={size}
             />
           ),
         }}
@@ -137,36 +143,29 @@ export default function PublicTabLayout() {
           ),
         }}
       />
+
+      <Tabs.Screen
+        name="task-details"
+        options={{
+          href: null,
+        }}
+      />
     </Tabs>
   );
 }
 
 const styles = StyleSheet.create({
   glass: {
-    ...StyleSheet.absoluteFillObject,
-    borderRadius: 40,
-    overflow: "hidden",
-    backgroundColor: "rgba(255, 255, 255, 0.72)",
-    borderWidth: 1,
-    borderColor: "rgba(79, 70, 229, 0.22)",
-    backdropFilter: "blur(24px)",
-    WebkitBackdropFilter: "blur(24px)",
-    shadowColor: "#4F46E5",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.12,
-    shadowRadius: 20,
-  },
-
-  tabButton: {
     flex: 1,
-    width: "100%",
-    borderRadius: 28,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
+    backgroundColor: "rgba(255,255,255,0.94)",
+    borderRadius: 40,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.8)",
   },
-
+  tabButton: {
+    borderRadius: 30,
+  },
   activeTabButton: {
-    backgroundColor: "rgba(79, 70, 229, 0.12)",
+    backgroundColor: "rgba(79,70,229,0.08)",
   },
 });
