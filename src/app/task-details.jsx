@@ -2,6 +2,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,7 +12,7 @@ import {
 
 import Colors from "../constants/colors";
 import Theme from "../constants/theme";
-import { getTasks } from "../services/taskService";
+import { deleteTask, getTasks } from "../services/taskService";
 
 export default function TaskDetailsScreen() {
   const router = useRouter();
@@ -19,7 +20,10 @@ export default function TaskDetailsScreen() {
 
   const [task, setTask] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState("");
+
+  const normalizedTaskId = Array.isArray(taskId) ? taskId[0] : taskId;
 
   const loadTask = useCallback(async () => {
     try {
@@ -27,7 +31,10 @@ export default function TaskDetailsScreen() {
       setError("");
 
       const data = await getTasks();
-      const foundTask = (data.tasks || []).find((item) => item._id === taskId);
+
+      const foundTask = (data.tasks || []).find(
+        (item) => item._id === normalizedTaskId,
+      );
 
       if (!foundTask) {
         setError("Task not found.");
@@ -41,7 +48,7 @@ export default function TaskDetailsScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [taskId]);
+  }, [normalizedTaskId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -80,6 +87,45 @@ export default function TaskDetailsScreen() {
         return "#16A34A";
       default:
         return "#D97706";
+    }
+  }
+
+  function confirmDelete() {
+    Alert.alert(
+      "Delete Task",
+      `Are you sure you want to delete "${task.title}"? This action cannot be undone.`,
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+        },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: handleDelete,
+        },
+      ],
+    );
+  }
+
+  async function handleDelete() {
+    try {
+      setIsDeleting(true);
+
+      await deleteTask(normalizedTaskId);
+
+      Alert.alert("Deleted", "Your task has been deleted.", [
+        {
+          text: "OK",
+          onPress: () => router.replace("/tasks"),
+        },
+      ]);
+    } catch (err) {
+      console.error("Deleting task failed:", err);
+
+      Alert.alert("Delete failed", err.message || "Unable to delete task.");
+    } finally {
+      setIsDeleting(false);
     }
   }
 
@@ -151,11 +197,23 @@ export default function TaskDetailsScreen() {
         onPress={() =>
           router.push({
             pathname: "/edit-task",
-            params: { taskId: task._id },
+            params: { taskId: normalizedTaskId },
           })
         }
       >
         <Text style={styles.editButtonText}>Edit Task</Text>
+      </Pressable>
+
+      <Pressable
+        style={[styles.deleteButton, isDeleting && styles.disabledButton]}
+        onPress={confirmDelete}
+        disabled={isDeleting}
+      >
+        {isDeleting ? (
+          <ActivityIndicator color="#FFFFFF" />
+        ) : (
+          <Text style={styles.deleteButtonText}>Delete Task</Text>
+        )}
       </Pressable>
     </ScrollView>
   );
@@ -236,6 +294,21 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: Theme.fontSize.md,
     fontWeight: "700",
+  },
+  deleteButton: {
+    backgroundColor: "#DC2626",
+    padding: Theme.spacing.md,
+    borderRadius: Theme.radius.md,
+    alignItems: "center",
+    marginTop: Theme.spacing.md,
+  },
+  deleteButtonText: {
+    color: "#FFFFFF",
+    fontSize: Theme.fontSize.md,
+    fontWeight: "700",
+  },
+  disabledButton: {
+    opacity: 0.6,
   },
   center: {
     flex: 1,
