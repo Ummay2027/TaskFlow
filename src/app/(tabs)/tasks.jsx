@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -7,6 +7,7 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 
@@ -18,12 +19,27 @@ import { getTeamMembers } from "../../services/userService";
 
 const PAGE_SIZE = 10;
 
+const STATUS_OPTIONS = [
+  { label: "All", value: "" },
+  { label: "To Do", value: "todo" },
+  { label: "In Progress", value: "in-progress" },
+  { label: "Completed", value: "completed" },
+];
+
+const PRIORITY_OPTIONS = [
+  { label: "All", value: "" },
+  { label: "Low", value: "low" },
+  { label: "Medium", value: "medium" },
+  { label: "High", value: "high" },
+];
+
 export default function TasksScreen() {
   const router = useRouter();
   const { isAdmin, user } = useAuth();
 
   const [tasks, setTasks] = useState([]);
   const [employees, setEmployees] = useState([]);
+
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState("");
@@ -32,8 +48,31 @@ export default function TasksScreen() {
   const [totalPages, setTotalPages] = useState(1);
   const [totalTasks, setTotalTasks] = useState(0);
 
+  const [searchInput, setSearchInput] = useState("");
+  const [selectedStatus, setSelectedStatus] = useState("");
+  const [selectedPriority, setSelectedPriority] = useState("");
+
+  const [activeFilters, setActiveFilters] = useState({
+    search: "",
+    status: "",
+    priority: "",
+  });
+
+  // Automatically search 500ms after typing stops.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setActiveFilters((previous) => ({
+        ...previous,
+        search: searchInput.trim(),
+      }));
+      setCurrentPage(1);
+    }, 1500);
+
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
   const loadTasks = useCallback(
-    async (page = currentPage, refresh = false) => {
+    async (page = 1, refresh = false, filters = activeFilters) => {
       try {
         if (refresh) {
           setIsRefreshing(true);
@@ -43,7 +82,7 @@ export default function TasksScreen() {
 
         setError("");
 
-        const data = await getTasks(page, PAGE_SIZE);
+        const data = await getTasks(page, PAGE_SIZE, filters);
 
         setTasks(data.tasks || []);
         setCurrentPage(data.currentPage || page);
@@ -68,14 +107,37 @@ export default function TasksScreen() {
         setIsRefreshing(false);
       }
     },
-    [isAdmin, currentPage],
+    [isAdmin, activeFilters],
   );
 
   useFocusEffect(
     useCallback(() => {
-      loadTasks(currentPage);
-    }, [loadTasks, currentPage]),
+      loadTasks(currentPage, false, activeFilters);
+    }, [loadTasks, currentPage, activeFilters]),
   );
+
+  function handleApplyFilters() {
+    setActiveFilters({
+      search: searchInput.trim(),
+      status: selectedStatus,
+      priority: selectedPriority,
+    });
+    setCurrentPage(1);
+  }
+
+  function handleClearFilters() {
+    setSearchInput("");
+    setSelectedStatus("");
+    setSelectedPriority("");
+
+    setActiveFilters({
+      search: "",
+      status: "",
+      priority: "",
+    });
+
+    setCurrentPage(1);
+  }
 
   function formatDate(date) {
     if (!date) return "No deadline";
@@ -121,6 +183,36 @@ export default function TasksScreen() {
     const employee = employees.find((member) => member.id === task.assignedTo);
 
     return employee?.name || "Assigned employee";
+  }
+
+  function renderFilterOptions(options, selectedValue, onSelect) {
+    return (
+      <View style={styles.filterOptions}>
+        {options.map((option) => {
+          const isSelected = selectedValue === option.value;
+
+          return (
+            <Pressable
+              key={option.value || "all"}
+              style={[
+                styles.filterOption,
+                isSelected && styles.selectedFilterOption,
+              ]}
+              onPress={() => onSelect(option.value)}
+            >
+              <Text
+                style={[
+                  styles.filterOptionText,
+                  isSelected && styles.selectedFilterOptionText,
+                ]}
+              >
+                {option.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    );
   }
 
   function renderTask({ item }) {
@@ -187,7 +279,7 @@ export default function TasksScreen() {
             {isAdmin ? "All Tasks" : "My Tasks"}
           </Text>
           <Text style={styles.subtitle}>
-            {totalTasks} {totalTasks === 1 ? "task" : "tasks"} in total.
+            {totalTasks} {totalTasks === 1 ? "task" : "tasks"} found.
           </Text>
         </View>
 
@@ -199,10 +291,43 @@ export default function TasksScreen() {
         </Pressable>
       </View>
 
+      <View style={styles.filtersContainer}>
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Search tasks by title..."
+          placeholderTextColor={Colors.textSecondary}
+          value={searchInput}
+          onChangeText={setSearchInput}
+          returnKeyType="search"
+        />
+
+        <Text style={styles.filterLabel}>Status</Text>
+        {renderFilterOptions(STATUS_OPTIONS, selectedStatus, setSelectedStatus)}
+
+        <Text style={styles.filterLabel}>Priority</Text>
+        {renderFilterOptions(
+          PRIORITY_OPTIONS,
+          selectedPriority,
+          setSelectedPriority,
+        )}
+
+        <View style={styles.filterActions}>
+          <Pressable style={styles.applyButton} onPress={handleApplyFilters}>
+            <Text style={styles.applyButtonText}>Apply Filters</Text>
+          </Pressable>
+
+          <Pressable style={styles.clearButton} onPress={handleClearFilters}>
+            <Text style={styles.clearButtonText}>Clear</Text>
+          </Pressable>
+        </View>
+      </View>
+
       {error ? (
         <View style={styles.errorContainer}>
           <Text style={styles.errorText}>{error}</Text>
-          <Pressable onPress={() => loadTasks(currentPage)}>
+          <Pressable
+            onPress={() => loadTasks(currentPage, false, activeFilters)}
+          >
             <Text style={styles.retryText}>Try Again</Text>
           </Pressable>
         </View>
@@ -216,15 +341,15 @@ export default function TasksScreen() {
             refreshControl={
               <RefreshControl
                 refreshing={isRefreshing}
-                onRefresh={() => loadTasks(currentPage, true)}
+                onRefresh={() => loadTasks(currentPage, true, activeFilters)}
                 colors={[Colors.primary]}
               />
             }
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
-                <Text style={styles.emptyTitle}>No tasks yet</Text>
+                <Text style={styles.emptyTitle}>No tasks found</Text>
                 <Text style={styles.emptyText}>
-                  Create your first task to get started.
+                  Try changing your search or filters.
                 </Text>
               </View>
             }
@@ -238,7 +363,7 @@ export default function TasksScreen() {
                   currentPage === 1 && styles.disabledButton,
                 ]}
                 disabled={currentPage === 1}
-                onPress={() => loadTasks(currentPage - 1)}
+                onPress={() => setCurrentPage((page) => page - 1)}
               >
                 <Text
                   style={[
@@ -260,7 +385,7 @@ export default function TasksScreen() {
                   currentPage === totalPages && styles.disabledButton,
                 ]}
                 disabled={currentPage === totalPages}
-                onPress={() => loadTasks(currentPage + 1)}
+                onPress={() => setCurrentPage((page) => page + 1)}
               >
                 <Text
                   style={[
@@ -290,7 +415,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: Theme.spacing.lg,
+    marginBottom: Theme.spacing.md,
   },
   heading: {
     fontSize: Theme.fontSize.xxl,
@@ -310,6 +435,83 @@ const styles = StyleSheet.create({
   },
   addButtonText: {
     color: "#FFFFFF",
+    fontWeight: "600",
+  },
+  filtersContainer: {
+    backgroundColor: Colors.surface,
+    padding: Theme.spacing.md,
+    borderRadius: Theme.radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginBottom: Theme.spacing.md,
+  },
+  searchInput: {
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Theme.radius.md,
+    paddingHorizontal: Theme.spacing.md,
+    paddingVertical: 12,
+    fontSize: Theme.fontSize.md,
+    color: Colors.text,
+    marginBottom: Theme.spacing.md,
+  },
+  filterLabel: {
+    fontSize: Theme.fontSize.sm,
+    fontWeight: "700",
+    color: Colors.text,
+    marginBottom: Theme.spacing.sm,
+  },
+  filterOptions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: Theme.spacing.md,
+  },
+  filterOption: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: Theme.radius.full,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.background,
+  },
+  selectedFilterOption: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  filterOptionText: {
+    color: Colors.textSecondary,
+    fontSize: Theme.fontSize.sm,
+    fontWeight: "600",
+  },
+  selectedFilterOptionText: {
+    color: "#FFFFFF",
+  },
+  filterActions: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  applyButton: {
+    flex: 1,
+    alignItems: "center",
+    backgroundColor: Colors.success,
+    paddingVertical: 11,
+    borderRadius: Theme.radius.md,
+  },
+  applyButtonText: {
+    color: "#FFFFFF",
+    fontWeight: "700",
+  },
+  clearButton: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 18,
+    borderRadius: Theme.radius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  clearButtonText: {
+    color: Colors.textSecondary,
     fontWeight: "600",
   },
   list: {
@@ -401,7 +603,7 @@ const styles = StyleSheet.create({
   },
   emptyContainer: {
     alignItems: "center",
-    marginTop: 80,
+    marginTop: 40,
   },
   emptyTitle: {
     fontSize: Theme.fontSize.xl,
@@ -411,6 +613,7 @@ const styles = StyleSheet.create({
   emptyText: {
     color: Colors.textSecondary,
     marginTop: 8,
+    textAlign: "center",
   },
   errorContainer: {
     alignItems: "center",
