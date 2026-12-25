@@ -12,7 +12,13 @@ import {
 
 import Colors from "../constants/colors";
 import Theme from "../constants/theme";
+<<<<<<< Updated upstream
 import { deleteTask, getTasks } from "../services/taskService";
+=======
+import { useAuth } from "../context/AuthContext";
+import { deleteTask, getTasks, updateTask } from "../services/taskService";
+import { getTeamMembers } from "../services/userService";
+>>>>>>> Stashed changes
 
 export default function TaskDetailsScreen() {
   const router = useRouter();
@@ -24,6 +30,8 @@ export default function TaskDetailsScreen() {
   const [error, setError] = useState("");
 
   const normalizedTaskId = Array.isArray(taskId) ? taskId[0] : taskId;
+
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
   const loadTask = useCallback(async () => {
     try {
@@ -87,6 +95,32 @@ export default function TaskDetailsScreen() {
         return "#16A34A";
       default:
         return "#D97706";
+    }
+  }
+
+  async function handleStatusChange(newStatus) {
+    if (newStatus === task.status || isUpdatingStatus) return;
+
+    try {
+      setIsUpdatingStatus(true);
+
+      await updateTask(normalizedTaskId, {
+        status: newStatus,
+      });
+
+      setTask((previousTask) => ({
+        ...previousTask,
+        status: newStatus,
+      }));
+
+      Alert.alert("Success", "Task status updated successfully.");
+    } catch (err) {
+      Alert.alert(
+        "Update failed",
+        err.message || "Unable to update task status.",
+      );
+    } finally {
+      setIsUpdatingStatus(false);
     }
   }
 
@@ -173,9 +207,45 @@ export default function TaskDetailsScreen() {
         <View style={styles.divider} />
 
         <View style={styles.infoRow}>
-          <Text style={styles.label}>Status</Text>
+          <Text style={styles.label}>Current Status</Text>
           <Text style={styles.value}>{getStatusLabel(task.status)}</Text>
         </View>
+
+        <View style={styles.statusActions}>
+          {[
+            { label: "To Do", value: "todo" },
+            { label: "In Progress", value: "in-progress" },
+            { label: "Completed", value: "completed" },
+          ].map((statusOption) => {
+            const isSelected = task.status === statusOption.value;
+
+            return (
+              <Pressable
+                key={statusOption.value}
+                style={[
+                  styles.statusButton,
+                  isSelected && styles.selectedStatusButton,
+                  isUpdatingStatus && styles.disabledButton,
+                ]}
+                onPress={() => handleStatusChange(statusOption.value)}
+                disabled={isUpdatingStatus || isSelected}
+              >
+                <Text
+                  style={[
+                    styles.statusButtonText,
+                    isSelected && styles.selectedStatusButtonText,
+                  ]}
+                >
+                  {statusOption.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {isUpdatingStatus && (
+          <ActivityIndicator color={Colors.primary} style={{ marginTop: 10 }} />
+        )}
 
         <View style={styles.divider} />
 
@@ -336,5 +406,35 @@ const styles = StyleSheet.create({
   backButtonText: {
     color: "#FFFFFF",
     fontWeight: "700",
+  },
+  statusActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: Theme.spacing.md,
+  },
+
+  statusButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: Theme.radius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.background,
+  },
+
+  selectedStatusButton: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+
+  statusButtonText: {
+    fontSize: Theme.fontSize.sm,
+    fontWeight: "600",
+    color: Colors.textSecondary,
+  },
+
+  selectedStatusButtonText: {
+    color: "#FFFFFF",
   },
 });

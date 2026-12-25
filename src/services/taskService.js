@@ -37,8 +37,31 @@ export async function createTask(taskData) {
 }
 
 // Get all tasks
+<<<<<<< Updated upstream
 export async function getTasks() {
   return request("/", {
+=======
+
+export async function getTasks(page = 1, limit = 10, filters = {}) {
+  const params = new URLSearchParams({
+    page: String(page),
+    limit: String(limit),
+  });
+
+  if (filters.search?.trim()) {
+    params.append("search", filters.search.trim());
+  }
+
+  if (filters.status) {
+    params.append("status", filters.status);
+  }
+
+  if (filters.priority) {
+    params.append("priority", filters.priority);
+  }
+
+  return request(`/?${params.toString()}`, {
+>>>>>>> Stashed changes
     method: "GET",
   });
 }
