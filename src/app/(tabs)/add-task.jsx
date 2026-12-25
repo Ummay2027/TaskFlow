@@ -1,3 +1,4 @@
+import DateTimePicker from "@react-native-community/datetimepicker";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
@@ -27,6 +28,8 @@ export default function AddTaskScreen() {
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState("medium");
   const [dueDate, setDueDate] = useState("");
+  const [selectedDate, setSelectedDate] = useState(new Date());
+  const [showDatePicker, setShowDatePicker] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
   const [employees, setEmployees] = useState([]);
@@ -58,14 +61,6 @@ export default function AddTaskScreen() {
       return;
     }
 
-    if (dueDate.trim() && Number.isNaN(Date.parse(dueDate))) {
-      Alert.alert(
-        "Invalid date",
-        "Please enter a valid date in YYYY-MM-DD format.",
-      );
-      return;
-    }
-
     try {
       setIsSaving(true);
 
@@ -86,7 +81,7 @@ export default function AddTaskScreen() {
         },
       ]);
     } catch (error) {
-      Alert.alert("Error", error.message);
+      Alert.alert("Error", error.message || "Unable to create task.");
     } finally {
       setIsSaving(false);
     }
@@ -106,6 +101,7 @@ export default function AddTaskScreen() {
 
         <View style={styles.form}>
           <Text style={styles.label}>Task Title *</Text>
+
           <TextInput
             style={styles.input}
             placeholder="Enter task title"
@@ -116,6 +112,7 @@ export default function AddTaskScreen() {
           />
 
           <Text style={styles.label}>Description</Text>
+
           <TextInput
             style={[styles.input, styles.textArea]}
             placeholder="Describe your task..."
@@ -199,6 +196,7 @@ export default function AddTaskScreen() {
           )}
 
           <Text style={styles.label}>Priority</Text>
+
           <View style={styles.priorityContainer}>
             {["low", "medium", "high"].map((item) => (
               <Pressable
@@ -222,23 +220,63 @@ export default function AddTaskScreen() {
           </View>
 
           <Text style={styles.label}>Due Date (Optional)</Text>
-          <TextInput
+
+          <Pressable
             style={styles.input}
-            placeholder="YYYY-MM-DD"
-            placeholderTextColor={Colors.textSecondary}
-            value={dueDate}
-            onChangeText={setDueDate}
-            keyboardType="numbers-and-punctuation"
-          />
+            onPress={() => setShowDatePicker(true)}
+          >
+            <Text
+              style={{
+                color: dueDate ? Colors.text : Colors.textSecondary,
+              }}
+            >
+              {dueDate || "Select a due date"}
+            </Text>
+          </Pressable>
+
+          {showDatePicker && (
+            <DateTimePicker
+              value={selectedDate}
+              mode="date"
+              display={Platform.OS === "ios" ? "spinner" : "default"}
+              onChange={(event, date) => {
+                setShowDatePicker(false);
+
+                if (event.type === "set" && date) {
+                  setSelectedDate(date);
+
+                  const year = date.getFullYear();
+                  const month = String(date.getMonth() + 1).padStart(2, "0");
+                  const day = String(date.getDate()).padStart(2, "0");
+
+                  setDueDate(`${year}-${month}-${day}`);
+                }
+              }}
+            />
+          )}
+
+          <Pressable
+            onPress={() => {
+              setDueDate("");
+              setSelectedDate(new Date());
+              setShowDatePicker(false);
+            }}
+          >
+            <Text style={styles.helperText}>
+              Clear deadline (leave task without a due date).
+            </Text>
+          </Pressable>
 
           <Pressable
             style={[styles.createButton, isSaving && styles.disabledButton]}
             onPress={handleCreateTask}
             disabled={isSaving}
           >
-            <Text style={styles.createButtonText}>
-              {isSaving ? "Creating..." : "Create Task"}
-            </Text>
+            {isSaving ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.createButtonText}>Create Task</Text>
+            )}
           </Pressable>
         </View>
       </ScrollView>
@@ -283,18 +321,20 @@ const styles = StyleSheet.create({
     marginTop: Theme.spacing.md,
   },
   input: {
-    height: 52,
+    minHeight: 52,
+    justifyContent: "center",
     borderWidth: 1,
     borderColor: Colors.border,
     borderRadius: Theme.radius.md,
     paddingHorizontal: Theme.spacing.md,
+    paddingVertical: Theme.spacing.md,
     fontSize: Theme.fontSize.md,
     color: Colors.text,
     backgroundColor: Colors.background,
   },
   textArea: {
     height: 110,
-    paddingTop: Theme.spacing.md,
+    textAlignVertical: "top",
   },
   employeeContainer: {
     gap: Theme.spacing.sm,
@@ -359,6 +399,11 @@ const styles = StyleSheet.create({
   },
   selectedPriorityText: {
     color: "#FFFFFF",
+  },
+  helperText: {
+    fontSize: Theme.fontSize.sm,
+    color: Colors.textSecondary,
+    marginTop: Theme.spacing.sm,
   },
   createButton: {
     height: 54,
