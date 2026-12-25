@@ -1,21 +1,23 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    KeyboardAvoidingView,
-    Platform,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 
 import Colors from "../constants/colors";
 import Theme from "../constants/theme";
+import { useAuth } from "../context/AuthContext";
 import { getTasks, updateTask } from "../services/taskService";
+import { getTeamMembers } from "../services/userService";
 
 const priorities = ["low", "medium", "high"];
 
@@ -27,6 +29,11 @@ const statuses = [
 
 export default function EditTaskScreen() {
   const router = useRouter();
+  const { isAdmin } = useAuth();
+
+  const [employees, setEmployees] = useState([]);
+  const [assignedTo, setAssignedTo] = useState(null);
+  const [isLoadingEmployees, setIsLoadingEmployees] = useState(false);
   const { taskId } = useLocalSearchParams();
 
   const [title, setTitle] = useState("");
@@ -57,6 +64,23 @@ export default function EditTaskScreen() {
         return;
       }
 
+      setAssignedTo(foundTask.assignedTo || null);
+
+      if (isAdmin) {
+        try {
+          setIsLoadingEmployees(true);
+          const teamMembers = await getTeamMembers();
+
+          setEmployees(
+            teamMembers.filter((member) => member.role === "employee"),
+          );
+        } catch (err) {
+          console.error("Loading employees failed:", err);
+        } finally {
+          setIsLoadingEmployees(false);
+        }
+      }
+
       setTitle(foundTask.title || "");
       setDescription(foundTask.description || "");
       setPriority(foundTask.priority || "medium");
@@ -79,7 +103,7 @@ export default function EditTaskScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [normalizedTaskId]);
+  }, [normalizedTaskId, isAdmin]);
 
   useFocusEffect(
     useCallback(() => {
@@ -115,6 +139,7 @@ export default function EditTaskScreen() {
         priority,
         status,
         dueDate: dueDate.trim() || null,
+        ...(isAdmin && { assignedTo }),
       });
 
       Alert.alert("Success", "Your task has been updated!", [
@@ -243,6 +268,57 @@ export default function EditTaskScreen() {
               </Pressable>
             ))}
           </View>
+
+          {isAdmin && (
+            <>
+              <Text style={styles.label}>Assigned To</Text>
+
+              {isLoadingEmployees ? (
+                <ActivityIndicator color={Colors.primary} />
+              ) : (
+                <View style={styles.statusOptions}>
+                  <Pressable
+                    style={[
+                      styles.statusOption,
+                      assignedTo === null && styles.selectedOption,
+                    ]}
+                    onPress={() => setAssignedTo(null)}
+                  >
+                    <Text
+                      style={[
+                        styles.optionText,
+                        assignedTo === null && styles.selectedOptionText,
+                      ]}
+                    >
+                      Leave Unassigned
+                    </Text>
+                  </Pressable>
+
+                  {employees.map((employee) => (
+                    <Pressable
+                      key={employee._id || employee.id}
+                      style={[
+                        styles.statusOption,
+                        assignedTo === (employee._id || employee.id) &&
+                          styles.selectedOption,
+                      ]}
+                      onPress={() => setAssignedTo(employee._id || employee.id)}
+                    >
+                      <Text
+                        style={[
+                          styles.optionText,
+                          assignedTo === (employee._id || employee.id) &&
+                            styles.selectedOptionText,
+                        ]}
+                      >
+                        {employee.name} ({employee.email})
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+            </>
+          )}
 
           <Text style={styles.label}>Due Date</Text>
 

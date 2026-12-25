@@ -12,20 +12,24 @@ import {
 
 import Colors from "../constants/colors";
 import Theme from "../constants/theme";
+import { useAuth } from "../context/AuthContext";
 import { deleteTask, getTasks, updateTask } from "../services/taskService";
+import { getTeamMembers } from "../services/userService";
 
 export default function TaskDetailsScreen() {
   const router = useRouter();
   const { taskId } = useLocalSearchParams();
+  const { isAdmin } = useAuth();
 
   const [task, setTask] = useState(null);
+  const [employees, setEmployees] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingEmployees, setIsLoadingEmployees] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
   const [error, setError] = useState("");
 
   const normalizedTaskId = Array.isArray(taskId) ? taskId[0] : taskId;
-
-  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
   const loadTask = useCallback(async () => {
     try {
@@ -33,7 +37,6 @@ export default function TaskDetailsScreen() {
       setError("");
 
       const data = await getTasks();
-
       const foundTask = (data.tasks || []).find(
         (item) => item._id === normalizedTaskId,
       );
@@ -44,13 +47,29 @@ export default function TaskDetailsScreen() {
       }
 
       setTask(foundTask);
+
+      if (isAdmin) {
+        try {
+          setIsLoadingEmployees(true);
+
+          const teamMembers = await getTeamMembers();
+
+          setEmployees(
+            teamMembers.filter((member) => member.role === "employee"),
+          );
+        } catch (err) {
+          console.error("Loading employees failed:", err);
+        } finally {
+          setIsLoadingEmployees(false);
+        }
+      }
     } catch (err) {
       console.error("Loading task details failed:", err);
       setError(err.message || "Unable to load task details.");
     } finally {
       setIsLoading(false);
     }
-  }, [normalizedTaskId]);
+  }, [normalizedTaskId, isAdmin]);
 
   useFocusEffect(
     useCallback(() => {
@@ -92,30 +111,12 @@ export default function TaskDetailsScreen() {
     }
   }
 
-  async function handleStatusChange(newStatus) {
-    if (newStatus === task.status || isUpdatingStatus) return;
+  function getAssignedEmployee() {
+    if (!task?.assignedTo) return null;
 
-    try {
-      setIsUpdatingStatus(true);
-
-      await updateTask(normalizedTaskId, {
-        status: newStatus,
-      });
-
-      setTask((previousTask) => ({
-        ...previousTask,
-        status: newStatus,
-      }));
-
-      Alert.alert("Success", "Task status updated successfully.");
-    } catch (err) {
-      Alert.alert(
-        "Update failed",
-        err.message || "Unable to update task status.",
-      );
-    } finally {
-      setIsUpdatingStatus(false);
-    }
+    return employees.find(
+      (employee) => (employee._id || employee.id) === task.assignedTo,
+    );
   }
 
   async function handleStatusChange(newStatus) {
@@ -149,15 +150,8 @@ export default function TaskDetailsScreen() {
       "Delete Task",
       `Are you sure you want to delete "${task.title}"? This action cannot be undone.`,
       [
-        {
-          text: "Cancel",
-          style: "cancel",
-        },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: handleDelete,
-        },
+        { text: "Cancel", style: "cancel" },
+        { text: "Delete", style: "destructive", onPress: handleDelete },
       ],
     );
   }
@@ -176,7 +170,6 @@ export default function TaskDetailsScreen() {
       ]);
     } catch (err) {
       console.error("Deleting task failed:", err);
-
       Alert.alert("Delete failed", err.message || "Unable to delete task.");
     } finally {
       setIsDeleting(false);
@@ -196,13 +189,14 @@ export default function TaskDetailsScreen() {
     return (
       <View style={styles.center}>
         <Text style={styles.errorText}>{error || "Task not found."}</Text>
-
         <Pressable style={styles.backButton} onPress={() => router.back()}>
           <Text style={styles.backButtonText}>Go Back</Text>
         </Pressable>
       </View>
     );
   }
+
+  const assignedEmployee = getAssignedEmployee();
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -265,6 +259,29 @@ export default function TaskDetailsScreen() {
 
         {isUpdatingStatus && (
           <ActivityIndicator color={Colors.primary} style={{ marginTop: 10 }} />
+        )}
+
+        <View style={styles.divider} />
+
+        <View style={styles.infoRow}>
+          <Text style={styles.label}>Assigned To</Text>
+          {isAdmin && isLoadingEmployees ? (
+            <ActivityIndicator color={Colors.primary} />
+          ) : (
+            <Text style={styles.value}>
+              {!task.assignedTo
+                ? "Unassigned"
+                : assignedEmployee
+                  ? assignedEmployee.name
+                  : isAdmin
+                    ? "Employee not found"
+                    : "Assigned"}
+            </Text>
+          )}
+        </View>
+
+        {isAdmin && assignedEmployee?.email && (
+          <Text style={styles.assignedEmail}>{assignedEmployee.email}</Text>
         )}
 
         <View style={styles.divider} />
@@ -362,6 +379,11 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: Colors.text,
   },
+  assignedEmail: {
+    color: Colors.textSecondary,
+    fontSize: Theme.fontSize.sm,
+    textAlign: "right",
+  },
   divider: {
     height: 1,
     backgroundColor: Colors.border,
@@ -433,7 +455,6 @@ const styles = StyleSheet.create({
     gap: 8,
     marginTop: Theme.spacing.md,
   },
-
   statusButton: {
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -442,48 +463,15 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     backgroundColor: Colors.background,
   },
-
   selectedStatusButton: {
     backgroundColor: Colors.primary,
     borderColor: Colors.primary,
   },
-
   statusButtonText: {
     fontSize: Theme.fontSize.sm,
     fontWeight: "600",
     color: Colors.textSecondary,
   },
-
-  selectedStatusButtonText: {
-    color: "#FFFFFF",
-  },
-  statusActions: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginTop: Theme.spacing.md,
-  },
-
-  statusButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: Theme.radius.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.background,
-  },
-
-  selectedStatusButton: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-
-  statusButtonText: {
-    fontSize: Theme.fontSize.sm,
-    fontWeight: "600",
-    color: Colors.textSecondary,
-  },
-
   selectedStatusButtonText: {
     color: "#FFFFFF",
   },
