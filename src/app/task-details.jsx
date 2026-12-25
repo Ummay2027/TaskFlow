@@ -12,13 +12,7 @@ import {
 
 import Colors from "../constants/colors";
 import Theme from "../constants/theme";
-<<<<<<< Updated upstream
 import { deleteTask, getTasks } from "../services/taskService";
-=======
-import { useAuth } from "../context/AuthContext";
-import { deleteTask, getTasks, updateTask } from "../services/taskService";
-import { getTeamMembers } from "../services/userService";
->>>>>>> Stashed changes
 
 export default function TaskDetailsScreen() {
   const router = useRouter();

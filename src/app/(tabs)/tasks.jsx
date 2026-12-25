@@ -1,15 +1,6 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
-<<<<<<< Updated upstream
-    ActivityIndicator,
-    FlatList,
-    Pressable,
-    RefreshControl,
-    StyleSheet,
-    Text,
-    View,
-=======
   ActivityIndicator,
   FlatList,
   Pressable,
@@ -18,12 +9,15 @@ import {
   Text,
   TextInput,
   View,
->>>>>>> Stashed changes
 } from "react-native";
 
 import Colors from "../../constants/colors";
 import Theme from "../../constants/theme";
+import { useAuth } from "../../context/AuthContext";
 import { getTasks } from "../../services/taskService";
+import { getTeamMembers } from "../../services/userService";
+
+const PAGE_SIZE = 10;
 
 const STATUS_OPTIONS = [
   { label: "All", value: "" },
@@ -41,39 +35,15 @@ const PRIORITY_OPTIONS = [
 
 export default function TasksScreen() {
   const router = useRouter();
+  const { isAdmin, user } = useAuth();
 
   const [tasks, setTasks] = useState([]);
+  const [employees, setEmployees] = useState([]);
+
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState("");
 
-<<<<<<< Updated upstream
-  const loadTasks = useCallback(async (refresh = false) => {
-    try {
-      if (refresh) {
-        setIsRefreshing(true);
-      } else {
-        setIsLoading(true);
-      }
-
-      setError("");
-
-      const data = await getTasks();
-      setTasks(data.tasks || []);
-    } catch (err) {
-      console.error("Loading tasks failed:", err);
-      setError(err.message || "Unable to load tasks.");
-    } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
-    }
-  }, []);
-
-  useFocusEffect(
-    useCallback(() => {
-      loadTasks();
-    }, [loadTasks]),
-=======
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalTasks, setTotalTasks] = useState(0);
@@ -88,27 +58,21 @@ export default function TasksScreen() {
     priority: "",
   });
 
+  // Automatically search 500ms after typing stops.
   useEffect(() => {
     const timer = setTimeout(() => {
-      const filters = {
+      setActiveFilters((previous) => ({
+        ...previous,
         search: searchInput.trim(),
-        status: selectedStatus,
-        priority: selectedPriority,
-      };
-
-      setActiveFilters(filters);
+      }));
       setCurrentPage(1);
-    }, 1000);
+    }, 1500);
 
     return () => clearTimeout(timer);
   }, [searchInput]);
 
   const loadTasks = useCallback(
-    async (
-      page = 1,
-      refresh = false,
-      filters = { search: "", status: "", priority: "" },
-    ) => {
+    async (page = 1, refresh = false, filters = activeFilters) => {
       try {
         if (refresh) {
           setIsRefreshing(true);
@@ -143,38 +107,35 @@ export default function TasksScreen() {
         setIsRefreshing(false);
       }
     },
-    [isAdmin],
+    [isAdmin, activeFilters],
   );
 
   useFocusEffect(
     useCallback(() => {
       loadTasks(currentPage, false, activeFilters);
     }, [loadTasks, currentPage, activeFilters]),
->>>>>>> Stashed changes
   );
 
-  async function handleApplyFilters() {
-    const filters = {
+  function handleApplyFilters() {
+    setActiveFilters({
       search: searchInput.trim(),
       status: selectedStatus,
       priority: selectedPriority,
-    };
-
-    setActiveFilters(filters);
+    });
     setCurrentPage(1);
   }
 
-  async function handleClearFilters() {
-    const filters = {
-      search: "",
-      status: "",
-      priority: "",
-    };
-
+  function handleClearFilters() {
     setSearchInput("");
     setSelectedStatus("");
     setSelectedPriority("");
-    setActiveFilters(filters);
+
+    setActiveFilters({
+      search: "",
+      status: "",
+      priority: "",
+    });
+
     setCurrentPage(1);
   }
 
@@ -212,8 +173,6 @@ export default function TasksScreen() {
     }
   }
 
-<<<<<<< Updated upstream
-=======
   function getAssignedEmployee(task) {
     if (!task.assignedTo) return "Unassigned";
 
@@ -256,7 +215,6 @@ export default function TasksScreen() {
     );
   }
 
->>>>>>> Stashed changes
   function renderTask({ item }) {
     return (
       <Pressable
@@ -285,6 +243,15 @@ export default function TasksScreen() {
           <Text style={styles.description}>{item.description}</Text>
         ) : null}
 
+        {isAdmin && (
+          <View style={styles.assignmentRow}>
+            <Text style={styles.assignmentLabel}>Assigned to:</Text>
+            <Text style={styles.assignmentName}>
+              {getAssignedEmployee(item)}
+            </Text>
+          </View>
+        )}
+
         <View style={styles.taskFooter}>
           <Text style={styles.status}>{getStatusLabel(item.status)}</Text>
           <Text style={styles.deadline}>{formatDate(item.dueDate)}</Text>
@@ -308,17 +275,12 @@ export default function TasksScreen() {
     <View style={styles.container}>
       <View style={styles.header}>
         <View>
-<<<<<<< Updated upstream
-          <Text style={styles.heading}>My Tasks</Text>
-          <Text style={styles.subtitle}>Keep track of your work.</Text>
-=======
           <Text style={styles.heading}>
             {isAdmin ? "All Tasks" : "My Tasks"}
           </Text>
           <Text style={styles.subtitle}>
             {totalTasks} {totalTasks === 1 ? "task" : "tasks"} found.
           </Text>
->>>>>>> Stashed changes
         </View>
 
         <Pressable
@@ -337,7 +299,6 @@ export default function TasksScreen() {
           value={searchInput}
           onChangeText={setSearchInput}
           returnKeyType="search"
-          onSubmitEditing={handleApplyFilters}
         />
 
         <Text style={styles.filterLabel}>Status</Text>
@@ -364,37 +325,13 @@ export default function TasksScreen() {
       {error ? (
         <View style={styles.errorContainer}>
           <Text style={styles.errorText}>{error}</Text>
-<<<<<<< Updated upstream
-          <Pressable onPress={() => loadTasks()}>
-=======
           <Pressable
             onPress={() => loadTasks(currentPage, false, activeFilters)}
           >
->>>>>>> Stashed changes
             <Text style={styles.retryText}>Try Again</Text>
           </Pressable>
         </View>
       ) : (
-<<<<<<< Updated upstream
-        <FlatList
-          data={tasks}
-          keyExtractor={(item) => item._id}
-          renderItem={renderTask}
-          contentContainerStyle={styles.list}
-          refreshControl={
-            <RefreshControl
-              refreshing={isRefreshing}
-              onRefresh={() => loadTasks(true)}
-              colors={[Colors.primary]}
-            />
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyTitle}>No tasks yet</Text>
-              <Text style={styles.emptyText}>
-                Create your first task to get started.
-              </Text>
-=======
         <>
           <FlatList
             data={tasks}
@@ -426,7 +363,7 @@ export default function TasksScreen() {
                   currentPage === 1 && styles.disabledButton,
                 ]}
                 disabled={currentPage === 1}
-                onPress={() => loadTasks(currentPage - 1, false, activeFilters)}
+                onPress={() => setCurrentPage((page) => page - 1)}
               >
                 <Text
                   style={[
@@ -448,7 +385,7 @@ export default function TasksScreen() {
                   currentPage === totalPages && styles.disabledButton,
                 ]}
                 disabled={currentPage === totalPages}
-                onPress={() => loadTasks(currentPage + 1, false, activeFilters)}
+                onPress={() => setCurrentPage((page) => page + 1)}
               >
                 <Text
                   style={[
@@ -459,10 +396,9 @@ export default function TasksScreen() {
                   Next
                 </Text>
               </Pressable>
->>>>>>> Stashed changes
             </View>
-          }
-        />
+          )}
+        </>
       )}
     </View>
   );
@@ -612,6 +548,24 @@ const styles = StyleSheet.create({
     marginTop: 10,
     lineHeight: 21,
   },
+  assignmentRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: Theme.spacing.md,
+    paddingTop: Theme.spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  assignmentLabel: {
+    fontSize: Theme.fontSize.sm,
+    color: Colors.textSecondary,
+  },
+  assignmentName: {
+    fontSize: Theme.fontSize.sm,
+    fontWeight: "700",
+    color: Colors.primary,
+  },
   taskFooter: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -673,5 +627,35 @@ const styles = StyleSheet.create({
     color: Colors.primary,
     fontWeight: "700",
     marginTop: 14,
+  },
+  pagination: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: Theme.spacing.md,
+    paddingBottom: 100,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  pageButton: {
+    backgroundColor: Colors.primary,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: Theme.radius.md,
+  },
+  pageButtonText: {
+    color: "#FFFFFF",
+    fontWeight: "600",
+  },
+  disabledButton: {
+    backgroundColor: Colors.border,
+  },
+  disabledText: {
+    color: Colors.textSecondary,
+  },
+  pageInfo: {
+    color: Colors.text,
+    fontSize: Theme.fontSize.md,
+    fontWeight: "600",
   },
 });
