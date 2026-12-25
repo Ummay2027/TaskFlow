@@ -1,11 +1,11 @@
 import { createContext, useContext, useEffect, useState } from "react";
 
 import {
-    getToken,
-    getUser,
-    removeToken,
-    saveToken,
-    saveUser,
+  getToken,
+  getUser,
+  removeToken,
+  saveToken,
+  saveUser,
 } from "../services/tokenStorage";
 
 const AuthContext = createContext(null);
@@ -17,7 +17,6 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Restore and validate the saved session
   useEffect(() => {
     async function restoreSession() {
       try {
@@ -60,7 +59,6 @@ export function AuthProvider({ children }) {
     restoreSession();
   }, []);
 
-  // Save the session after successful login or registration
   async function login(token, user) {
     await Promise.all([saveToken(token), saveUser(user)]);
 
@@ -68,13 +66,15 @@ export function AuthProvider({ children }) {
     setUser(user);
   }
 
-  // Clear the session during logout
   async function logout() {
     await removeToken();
 
     setToken(null);
     setUser(null);
   }
+
+  const isAdmin = user?.role === "admin";
+  const isEmployee = user?.role === "employee";
 
   return (
     <AuthContext.Provider
@@ -85,6 +85,8 @@ export function AuthProvider({ children }) {
         login,
         logout,
         isAuthenticated: !!token && !!user,
+        isAdmin,
+        isEmployee,
       }}
     >
       {children}
