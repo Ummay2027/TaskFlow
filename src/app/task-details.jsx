@@ -267,42 +267,6 @@ export default function TaskDetailsScreen() {
           <ActivityIndicator color={Colors.primary} style={{ marginTop: 10 }} />
         )}
 
-        <View style={styles.statusActions}>
-          {[
-            { label: "To Do", value: "todo" },
-            { label: "In Progress", value: "in-progress" },
-            { label: "Completed", value: "completed" },
-          ].map((statusOption) => {
-            const isSelected = task.status === statusOption.value;
-
-            return (
-              <Pressable
-                key={statusOption.value}
-                style={[
-                  styles.statusButton,
-                  isSelected && styles.selectedStatusButton,
-                  isUpdatingStatus && styles.disabledButton,
-                ]}
-                onPress={() => handleStatusChange(statusOption.value)}
-                disabled={isUpdatingStatus || isSelected}
-              >
-                <Text
-                  style={[
-                    styles.statusButtonText,
-                    isSelected && styles.selectedStatusButtonText,
-                  ]}
-                >
-                  {statusOption.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        {isUpdatingStatus && (
-          <ActivityIndicator color={Colors.primary} style={{ marginTop: 10 }} />
-        )}
-
         <View style={styles.divider} />
 
         <View style={styles.infoRow}>
