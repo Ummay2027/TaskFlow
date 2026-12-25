@@ -1,21 +1,23 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    KeyboardAvoidingView,
-    Platform,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 
 import Colors from "../constants/colors";
 import Theme from "../constants/theme";
+import { useAuth } from "../context/AuthContext";
 import { getTasks, updateTask } from "../services/taskService";
+import { getTeamMembers } from "../services/userService";
 
 const priorities = ["low", "medium", "high"];
 
@@ -28,12 +30,16 @@ const statuses = [
 export default function EditTaskScreen() {
   const router = useRouter();
   const { taskId } = useLocalSearchParams();
+  const { isAdmin } = useAuth();
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState("medium");
   const [status, setStatus] = useState("todo");
   const [dueDate, setDueDate] = useState("");
+
+  const [employees, setEmployees] = useState([]);
+  const [assignedTo, setAssignedTo] = useState("");
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -46,11 +52,21 @@ export default function EditTaskScreen() {
       setIsLoading(true);
       setError("");
 
-      const data = await getTasks();
+      // Search through pages because getTasks now uses pagination.
+      let foundTask = null;
+      let page = 1;
+      let totalPages = 1;
 
-      const foundTask = (data.tasks || []).find(
-        (item) => item._id === normalizedTaskId,
-      );
+      do {
+        const data = await getTasks(page, 50);
+
+        foundTask = (data.tasks || []).find(
+          (item) => item._id === normalizedTaskId,
+        );
+
+        totalPages = data.totalPages || 1;
+        page += 1;
+      } while (!foundTask && page <= totalPages);
 
       if (!foundTask) {
         setError("Task not found.");
@@ -61,6 +77,7 @@ export default function EditTaskScreen() {
       setDescription(foundTask.description || "");
       setPriority(foundTask.priority || "medium");
       setStatus(foundTask.status || "todo");
+      setAssignedTo(foundTask.assignedTo || "");
 
       if (foundTask.dueDate) {
         const parsedDate = new Date(foundTask.dueDate);
@@ -73,13 +90,19 @@ export default function EditTaskScreen() {
       } else {
         setDueDate("");
       }
+
+      if (isAdmin) {
+        const members = await getTeamMembers();
+
+        setEmployees(members.filter((member) => member.role === "employee"));
+      }
     } catch (err) {
       console.error("Loading task for editing failed:", err);
       setError(err.message || "Unable to load task.");
     } finally {
       setIsLoading(false);
     }
-  }, [normalizedTaskId]);
+  }, [normalizedTaskId, isAdmin]);
 
   useFocusEffect(
     useCallback(() => {
@@ -109,13 +132,20 @@ export default function EditTaskScreen() {
     try {
       setIsSaving(true);
 
-      await updateTask(normalizedTaskId, {
+      const updates = {
         title: title.trim(),
         description: description.trim(),
         priority,
         status,
         dueDate: dueDate.trim() || null,
-      });
+      };
+
+      // Only admins can change task assignments.
+      if (isAdmin) {
+        updates.assignedTo = assignedTo || null;
+      }
+
+      await updateTask(normalizedTaskId, updates);
 
       Alert.alert("Success", "Your task has been updated!", [
         {
@@ -195,6 +225,49 @@ export default function EditTaskScreen() {
             multiline
             textAlignVertical="top"
           />
+
+          {isAdmin && (
+            <>
+              <Text style={styles.label}>Assign Employee</Text>
+
+              <Pressable
+                style={[
+                  styles.assignmentOption,
+                  assignedTo === "" && styles.selectedOption,
+                ]}
+                onPress={() => setAssignedTo("")}
+              >
+                <Text
+                  style={[
+                    styles.optionText,
+                    assignedTo === "" && styles.selectedOptionText,
+                  ]}
+                >
+                  Leave Unassigned
+                </Text>
+              </Pressable>
+
+              {employees.map((employee) => (
+                <Pressable
+                  key={employee.id}
+                  style={[
+                    styles.assignmentOption,
+                    assignedTo === employee.id && styles.selectedOption,
+                  ]}
+                  onPress={() => setAssignedTo(employee.id)}
+                >
+                  <Text
+                    style={[
+                      styles.optionText,
+                      assignedTo === employee.id && styles.selectedOptionText,
+                    ]}
+                  >
+                    {employee.name}
+                  </Text>
+                </Pressable>
+              ))}
+            </>
+          )}
 
           <Text style={styles.label}>Priority</Text>
 
@@ -339,6 +412,14 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     alignItems: "center",
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Theme.radius.md,
+    backgroundColor: Colors.background,
+  },
+  assignmentOption: {
+    padding: Theme.spacing.md,
+    marginBottom: Theme.spacing.sm,
     borderWidth: 1,
     borderColor: Colors.border,
     borderRadius: Theme.radius.md,

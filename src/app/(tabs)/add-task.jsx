@@ -1,29 +1,56 @@
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
-    Alert,
-    KeyboardAvoidingView,
-    Platform,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 
 import Colors from "../../constants/colors";
 import Theme from "../../constants/theme";
+import { useAuth } from "../../context/AuthContext";
 import { createTask } from "../../services/taskService";
+import { getTeamMembers } from "../../services/userService";
 
 export default function AddTaskScreen() {
   const router = useRouter();
+  const { isAdmin } = useAuth();
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState("medium");
   const [dueDate, setDueDate] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+
+  const [employees, setEmployees] = useState([]);
+  const [selectedEmployee, setSelectedEmployee] = useState(null);
+  const [isLoadingEmployees, setIsLoadingEmployees] = useState(false);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+
+    async function loadEmployees() {
+      try {
+        setIsLoadingEmployees(true);
+        const members = await getTeamMembers();
+
+        setEmployees(members.filter((member) => member.role === "employee"));
+      } catch (error) {
+        Alert.alert("Error", error.message);
+      } finally {
+        setIsLoadingEmployees(false);
+      }
+    }
+
+    loadEmployees();
+  }, [isAdmin]);
 
   async function handleCreateTask() {
     if (!title.trim()) {
@@ -47,6 +74,9 @@ export default function AddTaskScreen() {
         description: description.trim(),
         priority,
         dueDate: dueDate.trim() || null,
+        ...(isAdmin && selectedEmployee
+          ? { assignedTo: selectedEmployee.id }
+          : {}),
       });
 
       Alert.alert("Success", "Your task has been created!", [
@@ -96,6 +126,77 @@ export default function AddTaskScreen() {
             textAlignVertical="top"
             maxLength={2000}
           />
+
+          {isAdmin && (
+            <>
+              <Text style={styles.label}>Assign To</Text>
+
+              {isLoadingEmployees ? (
+                <ActivityIndicator
+                  color={Colors.primary}
+                  style={styles.loader}
+                />
+              ) : employees.length === 0 ? (
+                <Text style={styles.helperText}>No employees available.</Text>
+              ) : (
+                <View style={styles.employeeContainer}>
+                  <Pressable
+                    style={[
+                      styles.employeeOption,
+                      selectedEmployee === null && styles.selectedEmployee,
+                    ]}
+                    onPress={() => setSelectedEmployee(null)}
+                  >
+                    <Text
+                      style={[
+                        styles.employeeText,
+                        selectedEmployee === null &&
+                          styles.selectedEmployeeText,
+                      ]}
+                    >
+                      Leave Unassigned
+                    </Text>
+                  </Pressable>
+
+                  {employees.map((employee) => {
+                    const isSelected = selectedEmployee?.id === employee.id;
+
+                    return (
+                      <Pressable
+                        key={employee.id}
+                        style={[
+                          styles.employeeOption,
+                          isSelected && styles.selectedEmployee,
+                        ]}
+                        onPress={() => setSelectedEmployee(employee)}
+                      >
+                        <View>
+                          <Text
+                            style={[
+                              styles.employeeText,
+                              isSelected && styles.selectedEmployeeText,
+                            ]}
+                          >
+                            {employee.name}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.employeeEmail,
+                              isSelected && styles.selectedEmployeeText,
+                            ]}
+                          >
+                            {employee.email}
+                          </Text>
+                        </View>
+
+                        {isSelected && <Text style={styles.checkmark}>✓</Text>}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+            </>
+          )}
 
           <Text style={styles.label}>Priority</Text>
           <View style={styles.priorityContainer}>
@@ -154,6 +255,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     padding: Theme.spacing.lg,
     paddingTop: Theme.spacing.xl,
+    paddingBottom: 120,
   },
   heading: {
     fontSize: Theme.fontSize.xxl,
@@ -193,6 +295,47 @@ const styles = StyleSheet.create({
   textArea: {
     height: 110,
     paddingTop: Theme.spacing.md,
+  },
+  employeeContainer: {
+    gap: Theme.spacing.sm,
+  },
+  employeeOption: {
+    padding: Theme.spacing.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Theme.radius.md,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  selectedEmployee: {
+    borderColor: Colors.primary,
+    backgroundColor: "#EEF2FF",
+  },
+  employeeText: {
+    color: Colors.text,
+    fontSize: Theme.fontSize.md,
+    fontWeight: "600",
+  },
+  employeeEmail: {
+    color: Colors.textSecondary,
+    fontSize: Theme.fontSize.sm,
+    marginTop: 3,
+  },
+  selectedEmployeeText: {
+    color: Colors.primary,
+  },
+  checkmark: {
+    color: Colors.primary,
+    fontSize: 20,
+    fontWeight: "bold",
+  },
+  helperText: {
+    color: Colors.textSecondary,
+    fontSize: Theme.fontSize.sm,
+  },
+  loader: {
+    marginVertical: Theme.spacing.md,
   },
   priorityContainer: {
     flexDirection: "row",
