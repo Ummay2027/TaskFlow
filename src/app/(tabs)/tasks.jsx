@@ -32,6 +32,8 @@ export default function TasksScreen() {
   const [totalPages, setTotalPages] = useState(1);
   const [totalTasks, setTotalTasks] = useState(0);
 
+  const [sortOrder, setSortOrder] = useState("default");
+
   const loadTasks = useCallback(
     async (page = currentPage, refresh = false) => {
       try {
@@ -80,13 +82,79 @@ export default function TasksScreen() {
   function formatDate(date) {
     if (!date) return "No deadline";
 
-    const parsedDate = new Date(date);
+    const dateString = String(date).slice(0, 10);
+    const parts = dateString.split("-");
+
+    if (parts.length !== 3) return "Invalid date";
+
+    const parsedDate = new Date(
+      Number(parts[0]),
+      Number(parts[1]) - 1,
+      Number(parts[2]),
+    );
 
     if (Number.isNaN(parsedDate.getTime())) {
       return "Invalid date";
     }
 
     return parsedDate.toLocaleDateString();
+  }
+
+  function getDeadlineInfo(date, status) {
+    if (!date) {
+      return {
+        label: "No deadline",
+        color: Colors.textSecondary,
+        backgroundColor: Colors.border,
+      };
+    }
+
+    if (status === "completed") {
+      return {
+        label: "Completed",
+        color: "#16A34A",
+        backgroundColor: "#DCFCE7",
+      };
+    }
+
+    const dueDate = String(date).slice(0, 10);
+
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+
+    const today = `${year}-${month}-${day}`;
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+      return {
+        label: "Invalid date",
+        color: Colors.textSecondary,
+        backgroundColor: Colors.border,
+      };
+    }
+
+    if (dueDate < today) {
+      return {
+        label: "Overdue",
+        color: "#DC2626",
+        backgroundColor: "#FEE2E2",
+      };
+    }
+
+    if (dueDate === today) {
+      return {
+        label: "Due today",
+        color: "#D97706",
+        backgroundColor: "#FEF3C7",
+      };
+    }
+
+    return {
+      label: "Upcoming",
+      color: "#16A34A",
+      backgroundColor: "#DCFCE7",
+    };
   }
 
   function getPriorityColor(priority) {
@@ -123,7 +191,38 @@ export default function TasksScreen() {
     return employee?.name || "Assigned employee";
   }
 
+  function getSortedTasks() {
+    const sorted = [...tasks];
+
+    if (sortOrder === "default") {
+      return sorted;
+    }
+
+    return sorted.sort((a, b) => {
+      const dateA = a.dueDate ? String(a.dueDate).slice(0, 10) : null;
+
+      const dateB = b.dueDate ? String(b.dueDate).slice(0, 10) : null;
+
+      // Tasks without deadlines always appear last.
+      if (!dateA && !dateB) return 0;
+      if (!dateA) return 1;
+      if (!dateB) return -1;
+
+      if (sortOrder === "earliest") {
+        return dateA.localeCompare(dateB);
+      }
+
+      if (sortOrder === "latest") {
+        return dateB.localeCompare(dateA);
+      }
+
+      return 0;
+    });
+  }
+
   function renderTask({ item }) {
+    const deadlineInfo = getDeadlineInfo(item.dueDate, item.status);
+
     return (
       <Pressable
         style={styles.taskCard}
@@ -165,6 +264,21 @@ export default function TasksScreen() {
           <Text style={styles.deadline}>{formatDate(item.dueDate)}</Text>
         </View>
 
+        <View style={styles.deadlineBadgeContainer}>
+          <View
+            style={[
+              styles.deadlineBadge,
+              { backgroundColor: deadlineInfo.backgroundColor },
+            ]}
+          >
+            <Text
+              style={[styles.deadlineBadgeText, { color: deadlineInfo.color }]}
+            >
+              {deadlineInfo.label}
+            </Text>
+          </View>
+        </View>
+
         <Text style={styles.tapHint}>Tap to view details →</Text>
       </Pressable>
     );
@@ -199,6 +313,36 @@ export default function TasksScreen() {
         </Pressable>
       </View>
 
+      <View style={styles.sortContainer}>
+        <Text style={styles.sortLabel}>Sort by deadline:</Text>
+
+        <View style={styles.sortOptions}>
+          {[
+            { label: "Default", value: "default" },
+            { label: "Earliest", value: "earliest" },
+            { label: "Latest", value: "latest" },
+          ].map((option) => (
+            <Pressable
+              key={option.value}
+              style={[
+                styles.sortButton,
+                sortOrder === option.value && styles.activeSortButton,
+              ]}
+              onPress={() => setSortOrder(option.value)}
+            >
+              <Text
+                style={[
+                  styles.sortButtonText,
+                  sortOrder === option.value && styles.activeSortButtonText,
+                ]}
+              >
+                {option.label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+
       {error ? (
         <View style={styles.errorContainer}>
           <Text style={styles.errorText}>{error}</Text>
@@ -209,7 +353,7 @@ export default function TasksScreen() {
       ) : (
         <>
           <FlatList
-            data={tasks}
+            data={getSortedTasks()}
             keyExtractor={(item) => String(item._id)}
             renderItem={renderTask}
             contentContainerStyle={styles.list}
@@ -290,7 +434,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: Theme.spacing.lg,
+    marginBottom: Theme.spacing.md,
   },
   heading: {
     fontSize: Theme.fontSize.xxl,
@@ -311,6 +455,39 @@ const styles = StyleSheet.create({
   addButtonText: {
     color: "#FFFFFF",
     fontWeight: "600",
+  },
+  sortContainer: {
+    marginBottom: Theme.spacing.md,
+  },
+  sortLabel: {
+    color: Colors.textSecondary,
+    fontSize: Theme.fontSize.sm,
+    fontWeight: "600",
+    marginBottom: Theme.spacing.sm,
+  },
+  sortOptions: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  sortButton: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: Theme.radius.full,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  activeSortButton: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  sortButtonText: {
+    color: Colors.textSecondary,
+    fontSize: Theme.fontSize.sm,
+    fontWeight: "600",
+  },
+  activeSortButtonText: {
+    color: "#FFFFFF",
   },
   list: {
     paddingBottom: 110,
@@ -381,6 +558,19 @@ const styles = StyleSheet.create({
   deadline: {
     color: Colors.textSecondary,
     fontSize: Theme.fontSize.sm,
+  },
+  deadlineBadgeContainer: {
+    flexDirection: "row",
+    marginTop: Theme.spacing.sm,
+  },
+  deadlineBadge: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: Theme.radius.full,
+  },
+  deadlineBadgeText: {
+    fontSize: Theme.fontSize.sm,
+    fontWeight: "700",
   },
   tapHint: {
     color: Colors.primary,

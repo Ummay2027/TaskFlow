@@ -1,5 +1,10 @@
+
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import {
+  useFocusEffect,
+  useLocalSearchParams,
+  useRouter,
+} from "expo-router";
 import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
@@ -13,6 +18,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+
 import Colors from "../constants/colors";
 import Theme from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
@@ -36,7 +42,13 @@ export default function EditTaskScreen() {
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState("medium");
   const [status, setStatus] = useState("todo");
+
+  const [assignedTo, setAssignedTo] = useState("");
+  const [employees, setEmployees] = useState([]);
+
   const [dueDate, setDueDate] = useState("");
+  const [selectedDate, setSelectedDate] = useState(new Date());
+  const [showDatePicker, setShowDatePicker] = useState(false);
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -49,7 +61,6 @@ export default function EditTaskScreen() {
       setIsLoading(true);
       setError("");
 
-      // Search through pages because getTasks now uses pagination.
       let foundTask = null;
       let page = 1;
       let totalPages = 1;
@@ -58,7 +69,7 @@ export default function EditTaskScreen() {
         const data = await getTasks(page, 50);
 
         foundTask = (data.tasks || []).find(
-          (item) => item._id === normalizedTaskId,
+          (item) => String(item._id) === String(normalizedTaskId),
         );
 
         totalPages = data.totalPages || 1;
@@ -93,8 +104,9 @@ export default function EditTaskScreen() {
 
       if (isAdmin) {
         const members = await getTeamMembers();
-
-        setEmployees(members.filter((member) => member.role === "employee"));
+        setEmployees(
+          members.filter((member) => member.role === "employee"),
+        );
       }
     } catch (err) {
       console.error("Loading task for editing failed:", err);
@@ -124,10 +136,9 @@ export default function EditTaskScreen() {
         description: description.trim(),
         priority,
         status,
-        dueDate: dueDate.trim() || null,
+        dueDate: dueDate || null,
       };
 
-      // Only admins can change task assignments.
       if (isAdmin) {
         updates.assignedTo = assignedTo || null;
       }
@@ -322,7 +333,6 @@ export default function EditTaskScreen() {
               value={selectedDate}
               mode="date"
               display={Platform.OS === "ios" ? "spinner" : "default"}
-              minimumDate={new Date()}
               onChange={(event, date) => {
                 setShowDatePicker(false);
 
@@ -351,16 +361,6 @@ export default function EditTaskScreen() {
             </Text>
           </Pressable>
 
-          <Pressable
-            onPress={() => {
-              setDueDate("");
-              setSelectedDate(new Date());
-            }}
-          >
-            <Text style={styles.helperText}>
-              Clear deadline (leave task without a due date).
-            </Text>
-          </Pressable>
           <Pressable
             style={[styles.button, isSaving && styles.disabledButton]}
             onPress={handleSave}
@@ -429,9 +429,12 @@ const styles = StyleSheet.create({
     padding: Theme.spacing.md,
     fontSize: Theme.fontSize.md,
     color: Colors.text,
+    justifyContent: "center",
+    minHeight: 48,
   },
   textArea: {
     height: 110,
+    textAlignVertical: "top",
   },
   optionsRow: {
     flexDirection: "row",
@@ -480,7 +483,7 @@ const styles = StyleSheet.create({
   helperText: {
     fontSize: Theme.fontSize.sm,
     color: Colors.textSecondary,
-    marginTop: 6,
+    marginTop: 8,
   },
   button: {
     backgroundColor: Colors.primary,
