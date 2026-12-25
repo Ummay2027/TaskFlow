@@ -1,3 +1,4 @@
+import DateTimePicker from "@react-native-community/datetimepicker";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import {
@@ -12,7 +13,6 @@ import {
   TextInput,
   View,
 } from "react-native";
-
 import Colors from "../constants/colors";
 import Theme from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
@@ -37,9 +37,6 @@ export default function EditTaskScreen() {
   const [priority, setPriority] = useState("medium");
   const [status, setStatus] = useState("todo");
   const [dueDate, setDueDate] = useState("");
-
-  const [employees, setEmployees] = useState([]);
-  const [assignedTo, setAssignedTo] = useState("");
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -82,13 +79,16 @@ export default function EditTaskScreen() {
       if (foundTask.dueDate) {
         const parsedDate = new Date(foundTask.dueDate);
 
-        setDueDate(
-          Number.isNaN(parsedDate.getTime())
-            ? ""
-            : parsedDate.toISOString().slice(0, 10),
-        );
+        if (!Number.isNaN(parsedDate.getTime())) {
+          setSelectedDate(parsedDate);
+          setDueDate(parsedDate.toISOString().slice(0, 10));
+        } else {
+          setDueDate("");
+          setSelectedDate(new Date());
+        }
       } else {
         setDueDate("");
+        setSelectedDate(new Date());
       }
 
       if (isAdmin) {
@@ -113,19 +113,6 @@ export default function EditTaskScreen() {
   async function handleSave() {
     if (!title.trim()) {
       Alert.alert("Missing title", "Please enter a task title.");
-      return;
-    }
-
-    if (dueDate.trim() && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate.trim())) {
-      Alert.alert(
-        "Invalid date",
-        "Please enter the date in YYYY-MM-DD format.",
-      );
-      return;
-    }
-
-    if (dueDate.trim() && Number.isNaN(Date.parse(dueDate.trim()))) {
-      Alert.alert("Invalid date", "Please enter a valid due date.");
       return;
     }
 
@@ -319,19 +306,61 @@ export default function EditTaskScreen() {
 
           <Text style={styles.label}>Due Date</Text>
 
-          <TextInput
+          <Pressable
             style={styles.input}
-            placeholder="YYYY-MM-DD"
-            placeholderTextColor={Colors.textSecondary}
-            value={dueDate}
-            onChangeText={setDueDate}
-            keyboardType="numbers-and-punctuation"
-          />
+            onPress={() => setShowDatePicker(true)}
+          >
+            <Text
+              style={{ color: dueDate ? Colors.text : Colors.textSecondary }}
+            >
+              {dueDate || "Select a due date"}
+            </Text>
+          </Pressable>
 
-          <Text style={styles.helperText}>
-            Leave empty if this task has no deadline.
-          </Text>
+          {showDatePicker && (
+            <DateTimePicker
+              value={selectedDate}
+              mode="date"
+              display={Platform.OS === "ios" ? "spinner" : "default"}
+              minimumDate={new Date()}
+              onChange={(event, date) => {
+                setShowDatePicker(false);
 
+                if (event.type === "set" && date) {
+                  setSelectedDate(date);
+
+                  const year = date.getFullYear();
+                  const month = String(date.getMonth() + 1).padStart(2, "0");
+                  const day = String(date.getDate()).padStart(2, "0");
+
+                  setDueDate(`${year}-${month}-${day}`);
+                }
+              }}
+            />
+          )}
+
+          <Pressable
+            onPress={() => {
+              setDueDate("");
+              setSelectedDate(new Date());
+              setShowDatePicker(false);
+            }}
+          >
+            <Text style={styles.helperText}>
+              Clear deadline (leave task without a due date).
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => {
+              setDueDate("");
+              setSelectedDate(new Date());
+            }}
+          >
+            <Text style={styles.helperText}>
+              Clear deadline (leave task without a due date).
+            </Text>
+          </Pressable>
           <Pressable
             style={[styles.button, isSaving && styles.disabledButton]}
             onPress={handleSave}
