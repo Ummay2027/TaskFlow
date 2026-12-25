@@ -36,7 +36,13 @@ export default function EditTaskScreen() {
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState("medium");
   const [status, setStatus] = useState("todo");
+
+  const [assignedTo, setAssignedTo] = useState("");
+  const [employees, setEmployees] = useState([]);
+
   const [dueDate, setDueDate] = useState("");
+  const [selectedDate, setSelectedDate] = useState(new Date());
+  const [showDatePicker, setShowDatePicker] = useState(false);
 
   const [employees, setEmployees] = useState([]);
   const [assignedTo, setAssignedTo] = useState("");
@@ -52,7 +58,6 @@ export default function EditTaskScreen() {
       setIsLoading(true);
       setError("");
 
-      // Search through pages because getTasks now uses pagination.
       let foundTask = null;
       let page = 1;
       let totalPages = 1;
@@ -61,7 +66,7 @@ export default function EditTaskScreen() {
         const data = await getTasks(page, 50);
 
         foundTask = (data.tasks || []).find(
-          (item) => item._id === normalizedTaskId,
+          (item) => String(item._id) === String(normalizedTaskId),
         );
 
         totalPages = data.totalPages || 1;
@@ -93,7 +98,6 @@ export default function EditTaskScreen() {
 
       if (isAdmin) {
         const members = await getTeamMembers();
-
         setEmployees(members.filter((member) => member.role === "employee"));
       }
     } catch (err) {
@@ -137,10 +141,9 @@ export default function EditTaskScreen() {
         description: description.trim(),
         priority,
         status,
-        dueDate: dueDate.trim() || null,
+        dueDate: dueDate || null,
       };
 
-      // Only admins can change task assignments.
       if (isAdmin) {
         updates.assignedTo = assignedTo || null;
       }
@@ -328,10 +331,46 @@ export default function EditTaskScreen() {
             keyboardType="numbers-and-punctuation"
           />
 
+<<<<<<< Updated upstream
           <Text style={styles.helperText}>
             Leave empty if this task has no deadline.
           </Text>
 
+=======
+          {showDatePicker && (
+            <DateTimePicker
+              value={selectedDate}
+              mode="date"
+              display={Platform.OS === "ios" ? "spinner" : "default"}
+              onChange={(event, date) => {
+                setShowDatePicker(false);
+
+                if (event.type === "set" && date) {
+                  setSelectedDate(date);
+
+                  const year = date.getFullYear();
+                  const month = String(date.getMonth() + 1).padStart(2, "0");
+                  const day = String(date.getDate()).padStart(2, "0");
+
+                  setDueDate(`${year}-${month}-${day}`);
+                }
+              }}
+            />
+          )}
+
+          <Pressable
+            onPress={() => {
+              setDueDate("");
+              setSelectedDate(new Date());
+              setShowDatePicker(false);
+            }}
+          >
+            <Text style={styles.helperText}>
+              Clear deadline (leave task without a due date).
+            </Text>
+          </Pressable>
+
+>>>>>>> Stashed changes
           <Pressable
             style={[styles.button, isSaving && styles.disabledButton]}
             onPress={handleSave}
@@ -400,9 +439,12 @@ const styles = StyleSheet.create({
     padding: Theme.spacing.md,
     fontSize: Theme.fontSize.md,
     color: Colors.text,
+    justifyContent: "center",
+    minHeight: 48,
   },
   textArea: {
     height: 110,
+    textAlignVertical: "top",
   },
   optionsRow: {
     flexDirection: "row",
@@ -451,7 +493,7 @@ const styles = StyleSheet.create({
   helperText: {
     fontSize: Theme.fontSize.sm,
     color: Colors.textSecondary,
-    marginTop: 6,
+    marginTop: 8,
   },
   button: {
     backgroundColor: Colors.primary,
