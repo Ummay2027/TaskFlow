@@ -37,8 +37,8 @@ export async function createTask(taskData) {
 }
 
 // Get all tasks
-export async function getTasks() {
-  return request("/", {
+export async function getTasks(page = 1, limit = 10) {
+  return request(`/?page=${page}&limit=${limit}`, {
     method: "GET",
   });
 }

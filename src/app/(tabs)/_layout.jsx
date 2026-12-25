@@ -36,7 +36,7 @@ function CustomTabButton({
 }
 
 export default function PublicTabLayout() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, isAdmin } = useAuth();
 
   if (isLoading) return null;
 
@@ -145,9 +145,17 @@ export default function PublicTabLayout() {
       />
 
       <Tabs.Screen
-        name="task-details"
+        name="team"
         options={{
-          href: null,
+          title: "Team",
+          href: isAdmin ? undefined : null,
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons
+              name={focused ? "people" : "people-outline"}
+              color={color}
+              size={size}
+            />
+          ),
         }}
       />
     </Tabs>

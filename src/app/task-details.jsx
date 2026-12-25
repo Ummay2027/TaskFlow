@@ -12,13 +12,18 @@ import {
 
 import Colors from "../constants/colors";
 import Theme from "../constants/theme";
+import { useAuth } from "../context/AuthContext";
 import { deleteTask, getTasks } from "../services/taskService";
+import { getTeamMembers } from "../services/userService";
 
 export default function TaskDetailsScreen() {
   const router = useRouter();
   const { taskId } = useLocalSearchParams();
+  const { isAdmin, user } = useAuth();
 
   const [task, setTask] = useState(null);
+  const [assignedEmployeeName, setAssignedEmployeeName] =
+    useState("Unassigned");
   const [isLoading, setIsLoading] = useState(true);
   const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState("");
@@ -44,13 +49,33 @@ export default function TaskDetailsScreen() {
       }
 
       setTask(foundTask);
+
+      if (!foundTask.assignedTo) {
+        setAssignedEmployeeName("Unassigned");
+      } else if (foundTask.assignedTo === user?.id) {
+        setAssignedEmployeeName(user.name || "You");
+      } else if (isAdmin) {
+        try {
+          const members = await getTeamMembers();
+
+          const employee = members.find(
+            (member) => member.id === foundTask.assignedTo,
+          );
+
+          setAssignedEmployeeName(employee?.name || "Employee not found");
+        } catch {
+          setAssignedEmployeeName("Unable to load employee");
+        }
+      } else {
+        setAssignedEmployeeName("Assigned employee");
+      }
     } catch (err) {
       console.error("Loading task details failed:", err);
       setError(err.message || "Unable to load task details.");
     } finally {
       setIsLoading(false);
     }
-  }, [normalizedTaskId]);
+  }, [normalizedTaskId, isAdmin, user]);
 
   useFocusEffect(
     useCallback(() => {
@@ -123,15 +148,8 @@ export default function TaskDetailsScreen() {
       "Delete Task",
       `Are you sure you want to delete "${task.title}"? This action cannot be undone.`,
       [
-        {
-          text: "Cancel",
-          style: "cancel",
-        },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: handleDelete,
-        },
+        { text: "Cancel", style: "cancel" },
+        { text: "Delete", style: "destructive", onPress: handleDelete },
       ],
     );
   }
@@ -150,7 +168,6 @@ export default function TaskDetailsScreen() {
       ]);
     } catch (err) {
       console.error("Deleting task failed:", err);
-
       Alert.alert("Delete failed", err.message || "Unable to delete task.");
     } finally {
       setIsDeleting(false);
@@ -169,8 +186,7 @@ export default function TaskDetailsScreen() {
   if (error || !task) {
     return (
       <View style={styles.center}>
-        <Text style={styles.errorText}>{error || "Task not found."}</Text>
-
+        <Text style={styles.errorText}>{error || "Task not found."} </Text>
         <Pressable style={styles.backButton} onPress={() => router.back()}>
           <Text style={styles.backButtonText}>Go Back</Text>
         </Pressable>
@@ -244,6 +260,13 @@ export default function TaskDetailsScreen() {
         <View style={styles.divider} />
 
         <View style={styles.infoRow}>
+          <Text style={styles.label}>Assigned To</Text>
+          <Text style={styles.value}>{assignedEmployeeName}</Text>
+        </View>
+
+        <View style={styles.divider} />
+
+        <View style={styles.infoRow}>
           <Text style={styles.label}>Due Date</Text>
           <Text style={styles.value}>{formatDate(task.dueDate)}</Text>
         </View>
@@ -268,17 +291,19 @@ export default function TaskDetailsScreen() {
         <Text style={styles.editButtonText}>Edit Task</Text>
       </Pressable>
 
-      <Pressable
-        style={[styles.deleteButton, isDeleting && styles.disabledButton]}
-        onPress={confirmDelete}
-        disabled={isDeleting}
-      >
-        {isDeleting ? (
-          <ActivityIndicator color="#FFFFFF" />
-        ) : (
-          <Text style={styles.deleteButtonText}>Delete Task</Text>
-        )}
-      </Pressable>
+      {isAdmin && (
+        <Pressable
+          style={[styles.deleteButton, isDeleting && styles.disabledButton]}
+          onPress={confirmDelete}
+          disabled={isDeleting}
+        >
+          {isDeleting ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <Text style={styles.deleteButtonText}>Delete Task</Text>
+          )}
+        </Pressable>
+      )}
     </ScrollView>
   );
 }
