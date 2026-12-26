@@ -13,6 +13,7 @@ import {
 import Colors from "../constants/colors";
 import Theme from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
+import { getTaskActivities } from "../services/activityService";
 import { deleteTask, getTasks } from "../services/taskService";
 import { getTeamMembers } from "../services/userService";
 
@@ -24,8 +25,10 @@ export default function TaskDetailsScreen() {
   const [task, setTask] = useState(null);
   const [assignedEmployeeName, setAssignedEmployeeName] =
     useState("Unassigned");
+  const [activities, setActivities] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [activityError, setActivityError] = useState("");
   const [error, setError] = useState("");
 
   const normalizedTaskId = Array.isArray(taskId) ? taskId[0] : taskId;
@@ -34,6 +37,7 @@ export default function TaskDetailsScreen() {
     try {
       setIsLoading(true);
       setError("");
+      setActivityError("");
 
       const data = await getTasks();
 
@@ -67,6 +71,16 @@ export default function TaskDetailsScreen() {
       } else {
         setAssignedEmployeeName("Assigned employee");
       }
+
+      // Load task activity history.
+      try {
+        const history = await getTaskActivities(normalizedTaskId);
+        setActivities(history);
+      } catch (activityErr) {
+        console.error("Loading task activities failed:", activityErr);
+        setActivityError("Unable to load activity history.");
+        setActivities([]);
+      }
     } catch (err) {
       console.error("Loading task details failed:", err);
       setError(err.message || "Unable to load task details.");
@@ -93,6 +107,21 @@ export default function TaskDetailsScreen() {
     return parsedDate.toLocaleDateString();
   }
 
+  function formatActivityDate(date) {
+    if (!date) return "";
+
+    const parsedDate = new Date(date);
+
+    if (Number.isNaN(parsedDate.getTime())) {
+      return "";
+    }
+
+    return parsedDate.toLocaleString([], {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  }
+
   function getStatusLabel(status) {
     switch (status) {
       case "in-progress":
@@ -112,6 +141,21 @@ export default function TaskDetailsScreen() {
         return "#16A34A";
       default:
         return "#D97706";
+    }
+  }
+
+  function getActivityIcon(action) {
+    switch (action) {
+      case "created":
+        return "＋";
+      case "status_changed":
+        return "↻";
+      case "assignment_changed":
+        return "👤";
+      case "deadline_changed":
+        return "◷";
+      default:
+        return "✎";
     }
   }
 
@@ -158,7 +202,8 @@ export default function TaskDetailsScreen() {
   if (error || !task) {
     return (
       <View style={styles.center}>
-        <Text style={styles.errorText}>{error || "Task not found."} </Text>
+        <Text style={styles.errorText}>{error || "Task not found."}</Text>
+
         <Pressable style={styles.backButton} onPress={() => router.back()}>
           <Text style={styles.backButtonText}>Go Back</Text>
         </Pressable>
@@ -213,6 +258,54 @@ export default function TaskDetailsScreen() {
         <Text style={styles.description}>
           {task.description || "No description provided."}
         </Text>
+      </View>
+
+      {/* ACTIVITY TIMELINE */}
+      <View style={styles.activityCard}>
+        <View style={styles.activityHeader}>
+          <Text style={styles.activityHeading}>Activity History</Text>
+
+          <Text style={styles.activityCount}>
+            {activities.length} {activities.length === 1 ? "event" : "events"}
+          </Text>
+        </View>
+
+        {activityError ? (
+          <Text style={styles.activityEmptyText}>{activityError}</Text>
+        ) : activities.length === 0 ? (
+          <Text style={styles.activityEmptyText}>
+            No activity history available yet.
+          </Text>
+        ) : (
+          activities.map((activity, index) => (
+            <View
+              key={activity._id || `${activity.action}-${index}`}
+              style={styles.activityItem}
+            >
+              <View style={styles.timelineColumn}>
+                <View style={styles.timelineIcon}>
+                  <Text style={styles.timelineIconText}>
+                    {getActivityIcon(activity.action)}
+                  </Text>
+                </View>
+
+                {index !== activities.length - 1 && (
+                  <View style={styles.timelineLine} />
+                )}
+              </View>
+
+              <View style={styles.activityContent}>
+                <Text style={styles.activityDescription}>
+                  {activity.description}
+                </Text>
+
+                <Text style={styles.activityDate}>
+                  {formatActivityDate(activity.performedAt)}
+                </Text>
+              </View>
+            </View>
+          ))
+        )}
       </View>
 
       <Pressable
@@ -307,6 +400,77 @@ const styles = StyleSheet.create({
     fontSize: Theme.fontSize.md,
     lineHeight: 24,
     marginTop: Theme.spacing.sm,
+  },
+  activityCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: Theme.radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Theme.spacing.lg,
+    marginTop: Theme.spacing.lg,
+  },
+  activityHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: Theme.spacing.lg,
+  },
+  activityHeading: {
+    fontSize: Theme.fontSize.lg,
+    fontWeight: "700",
+    color: Colors.text,
+  },
+  activityCount: {
+    fontSize: Theme.fontSize.sm,
+    color: Colors.textSecondary,
+  },
+  activityItem: {
+    flexDirection: "row",
+    minHeight: 75,
+  },
+  timelineColumn: {
+    alignItems: "center",
+    width: 38,
+  },
+  timelineIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: "#E0E7FF",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  timelineIconText: {
+    color: Colors.primary,
+    fontSize: 17,
+    fontWeight: "700",
+  },
+  timelineLine: {
+    width: 2,
+    flex: 1,
+    minHeight: 35,
+    backgroundColor: Colors.border,
+  },
+  activityContent: {
+    flex: 1,
+    paddingLeft: Theme.spacing.sm,
+    paddingBottom: Theme.spacing.lg,
+  },
+  activityDescription: {
+    fontSize: Theme.fontSize.md,
+    color: Colors.text,
+    fontWeight: "600",
+    lineHeight: 21,
+  },
+  activityDate: {
+    fontSize: Theme.fontSize.sm,
+    color: Colors.textSecondary,
+    marginTop: 5,
+  },
+  activityEmptyText: {
+    color: Colors.textSecondary,
+    fontSize: Theme.fontSize.md,
+    lineHeight: 22,
   },
   editButton: {
     backgroundColor: Colors.primary,
