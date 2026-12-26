@@ -1,3 +1,4 @@
+import * as FileSystem from "expo-file-system/legacy";
 import { getToken } from "./tokenStorage";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
@@ -61,4 +62,39 @@ export async function updateMyProfile(profileData) {
     method: "PATCH",
     body: JSON.stringify(profileData),
   });
+}
+
+// Get a secure Cloudinary upload signature
+export async function getAvatarUploadSignature() {
+  return request("/avatar-signature", {
+    method: "GET",
+  });
+}
+
+// Upload an image to Cloudinary
+export async function uploadAvatar(imageUri) {
+  const uploadInfo = await getAvatarUploadSignature();
+
+  const uploadUrl = `https://api.cloudinary.com/v1_1/${uploadInfo.cloudName}/image/upload`;
+
+  const result = await FileSystem.uploadAsync(uploadUrl, imageUri, {
+    httpMethod: "POST",
+    uploadType: FileSystem.FileSystemUploadType.MULTIPART,
+    fieldName: "file",
+    mimeType: "image/jpeg",
+    parameters: {
+      api_key: String(uploadInfo.apiKey),
+      timestamp: String(uploadInfo.timestamp),
+      signature: String(uploadInfo.signature),
+      folder: String(uploadInfo.folder),
+    },
+  });
+
+  const data = JSON.parse(result.body);
+
+  if (result.status < 200 || result.status >= 300) {
+    throw new Error(data.error?.message || "Photo upload failed.");
+  }
+
+  return data.secure_url;
 }
