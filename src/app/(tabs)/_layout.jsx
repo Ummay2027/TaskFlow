@@ -155,6 +155,7 @@ export default function PublicTabLayout() {
         name="add-task"
         options={{
           title: "Add Task",
+          href: isAdmin || isManager ? undefined : null,
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="add-circle-outline" color={color} size={size + 3} />
           ),

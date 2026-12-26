@@ -340,12 +340,14 @@ export default function TasksScreen() {
           </Text>
         </View>
 
-        <Pressable
-          style={styles.addButton}
-          onPress={() => router.push("/add-task")}
-        >
-          <Text style={styles.addButtonText}>+ Add Task</Text>
-        </Pressable>
+        {(isAdmin || user?.role === "manager") && (
+          <Pressable
+            style={styles.addButton}
+            onPress={() => router.push("/add-task")}
+          >
+            <Text style={styles.addButtonText}>+ Add Task</Text>
+          </Pressable>
+        )}
       </View>
 
       {overdueOnly && (

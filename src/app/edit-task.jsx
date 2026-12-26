@@ -1,5 +1,10 @@
+
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import {
+  useFocusEffect,
+  useLocalSearchParams,
+  useRouter,
+} from "expo-router";
 import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
@@ -18,7 +23,7 @@ import Colors from "../constants/colors";
 import Theme from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
 import { getTasks, updateTask } from "../services/taskService";
-import { getTeamMembers } from "../services/userService";
+import { getManagerTeam, getTeamMembers } from "../services/userService";
 
 const priorities = ["low", "medium", "high"];
 
@@ -31,7 +36,10 @@ const statuses = [
 export default function EditTaskScreen() {
   const router = useRouter();
   const { taskId } = useLocalSearchParams();
-  const { isAdmin } = useAuth();
+  const { isAdmin, user } = useAuth();
+
+  const isManager = user?.role === "manager";
+  const canEditTask = isAdmin || isManager;
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -97,17 +105,22 @@ export default function EditTaskScreen() {
         setSelectedDate(new Date());
       }
 
-      if (isAdmin) {
-        const members = await getTeamMembers();
-        setEmployees(members.filter((member) => member.role === "employee"));
+      if (canEditTask) {
+        const members = isAdmin
+          ? await getTeamMembers()
+          : await getManagerTeam();
+
+        setEmployees(
+          members.filter((member) => member.role === "employee"),
+        );
       }
     } catch (err) {
-      console.error("Loading task failed:", err);
+      console.error("Loading task for editing failed:", err);
       setError(err.message || "Unable to load task.");
     } finally {
       setIsLoading(false);
     }
-  }, [normalizedTaskId, isAdmin]);
+  }, [normalizedTaskId, isAdmin, canEditTask]);
 
   useFocusEffect(
     useCallback(() => {
@@ -116,7 +129,7 @@ export default function EditTaskScreen() {
   );
 
   async function handleSave() {
-    if (isAdmin && !title.trim()) {
+    if (canEditTask && !title.trim()) {
       Alert.alert("Missing title", "Please enter a task title.");
       return;
     }
@@ -125,7 +138,7 @@ export default function EditTaskScreen() {
       setIsSaving(true);
 
       // Employees can only update the task status.
-      const updates = isAdmin
+      const updates = canEditTask
         ? {
             title: title.trim(),
             description: description.trim(),
@@ -140,7 +153,7 @@ export default function EditTaskScreen() {
 
       Alert.alert(
         "Success",
-        isAdmin
+        canEditTask
           ? "Task updated successfully!"
           : "Task status updated successfully!",
         [
@@ -156,7 +169,10 @@ export default function EditTaskScreen() {
       );
     } catch (err) {
       console.error("Updating task failed:", err);
-      Alert.alert("Update failed", err.message || "Unable to update task.");
+      Alert.alert(
+        "Update failed",
+        err.message || "Unable to update task.",
+      );
     } finally {
       setIsSaving(false);
     }
@@ -175,6 +191,7 @@ export default function EditTaskScreen() {
     return (
       <View style={styles.center}>
         <Text style={styles.errorText}>{error}</Text>
+
         <Pressable style={styles.button} onPress={() => router.back()}>
           <Text style={styles.buttonText}>Go Back</Text>
         </Pressable>
@@ -196,17 +213,17 @@ export default function EditTaskScreen() {
         </Pressable>
 
         <Text style={styles.heading}>
-          {isAdmin ? "Edit Task" : "Update Task Status"}
+          {canEditTask ? "Edit Task" : "Update Task Status"}
         </Text>
 
         <Text style={styles.subtitle}>
-          {isAdmin
+          {canEditTask
             ? "Update task information and assignment."
             : "Choose the current progress of your task."}
         </Text>
 
         <View style={styles.form}>
-          {isAdmin ? (
+          {canEditTask && (
             <>
               <Text style={styles.label}>Task Title *</Text>
 
@@ -262,7 +279,8 @@ export default function EditTaskScreen() {
                   <Text
                     style={[
                       styles.optionText,
-                      assignedTo === employee.id && styles.selectedOptionText,
+                      assignedTo === employee.id &&
+                        styles.selectedOptionText,
                     ]}
                   >
                     {employee.name}
@@ -293,7 +311,35 @@ export default function EditTaskScreen() {
                   </Pressable>
                 ))}
               </View>
+            </>
+          )}
 
+          <Text style={styles.label}>Status</Text>
+
+          <View style={styles.statusOptions}>
+            {statuses.map((item) => (
+              <Pressable
+                key={item.value}
+                style={[
+                  styles.statusOption,
+                  status === item.value && styles.selectedOption,
+                ]}
+                onPress={() => setStatus(item.value)}
+              >
+                <Text
+                  style={[
+                    styles.optionText,
+                    status === item.value && styles.selectedOptionText,
+                  ]}
+                >
+                  {item.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+
+          {canEditTask && (
+            <>
               <Text style={styles.label}>Due Date</Text>
 
               <Pressable
@@ -340,42 +386,12 @@ export default function EditTaskScreen() {
                   setShowDatePicker(false);
                 }}
               >
-                <Text style={styles.helperText}>Clear deadline.</Text>
-              </Pressable>
-            </>
-          ) : (
-            <View style={styles.employeeStatusCard}>
-              <Text style={styles.label}>Select Task Status</Text>
-
-              <Text style={styles.statusDescription}>
-                Keep your team updated by selecting your current progress.
-              </Text>
-            </View>
-          )}
-
-          <Text style={styles.label}>Status</Text>
-
-          <View style={styles.statusOptions}>
-            {statuses.map((item) => (
-              <Pressable
-                key={item.value}
-                style={[
-                  styles.statusOption,
-                  status === item.value && styles.selectedOption,
-                ]}
-                onPress={() => setStatus(item.value)}
-              >
-                <Text
-                  style={[
-                    styles.optionText,
-                    status === item.value && styles.selectedOptionText,
-                  ]}
-                >
-                  {item.label}
+                <Text style={styles.helperText}>
+                  Clear deadline (leave task without a due date).
                 </Text>
               </Pressable>
-            ))}
-          </View>
+            </>
+          )}
 
           <Pressable
             style={[styles.button, isSaving && styles.disabledButton]}
@@ -386,7 +402,7 @@ export default function EditTaskScreen() {
               <ActivityIndicator color="#FFFFFF" />
             ) : (
               <Text style={styles.buttonText}>
-                {isAdmin ? "Save Changes" : "Update Status"}
+                {canEditTask ? "Save Changes" : "Update Status"}
               </Text>
             )}
           </Pressable>
@@ -497,14 +513,6 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     borderRadius: Theme.radius.md,
     backgroundColor: Colors.background,
-  },
-  employeeStatusCard: {
-    marginBottom: Theme.spacing.sm,
-  },
-  statusDescription: {
-    fontSize: Theme.fontSize.sm,
-    color: Colors.textSecondary,
-    lineHeight: 21,
   },
   helperText: {
     fontSize: Theme.fontSize.sm,

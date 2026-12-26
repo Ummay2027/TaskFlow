@@ -239,6 +239,12 @@ export default function TaskDetailsScreen() {
         </View>
 
         <View style={styles.divider} />
+        <View style={styles.infoRow}>
+          <Text style={styles.label}>Created By</Text>
+          <Text style={styles.value}>
+            {task.creator?.name || "Unknown user"}
+          </Text>
+        </View>
 
         <View style={styles.infoRow}>
           <Text style={styles.label}>Assigned To</Text>
