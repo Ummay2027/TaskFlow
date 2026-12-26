@@ -1,21 +1,29 @@
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import {
-    ActivityIndicator,
-    FlatList,
-    Pressable,
-    RefreshControl,
-    StyleSheet,
-    Text,
-    View,
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 
 import Colors from "../../constants/colors";
 import Theme from "../../constants/theme";
-import { getTeamMembers } from "../../services/userService";
+import { useAuth } from "../../context/AuthContext";
+import {
+  assignEmployeeToManager,
+  getManagerTeam,
+  getTeamMembers,
+  updateUserRole,
+} from "../../services/userService";
 
 export default function TeamScreen() {
-  const router = useRouter();
+  const { user, isAdmin } = useAuth();
+  const isManager = user?.role === "manager";
 
   const [members, setMembers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -25,7 +33,13 @@ export default function TeamScreen() {
   const loadMembers = useCallback(async () => {
     try {
       setError("");
-      const data = await getTeamMembers();
+
+      const data = isAdmin
+        ? await getTeamMembers()
+        : isManager
+          ? await getManagerTeam()
+          : [];
+
       setMembers(data);
     } catch (err) {
       setError(err.message || "Could not load team members.");
@@ -33,7 +47,7 @@ export default function TeamScreen() {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, []);
+  }, [isAdmin, isManager]);
 
   useFocusEffect(
     useCallback(() => {
@@ -46,8 +60,84 @@ export default function TeamScreen() {
     await loadMembers();
   }
 
+  async function handleRoleChange(item) {
+    const newRole = item.role === "manager" ? "employee" : "manager";
+
+    Alert.alert(
+      "Change User Role",
+      `Change ${item.name}'s role to ${newRole.toUpperCase()}?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Confirm",
+          onPress: async () => {
+            try {
+              await updateUserRole(item.id, newRole);
+              Alert.alert("Success", "User role updated.");
+              await loadMembers();
+            } catch (err) {
+              Alert.alert("Error", err.message);
+            }
+          },
+        },
+      ],
+    );
+  }
+
+  function handleManagerAssignment(employee) {
+    const managers = members.filter((member) => member.role === "manager");
+
+    if (managers.length === 0) {
+      Alert.alert(
+        "No Managers",
+        "Promote an employee to manager before assigning employees.",
+      );
+      return;
+    }
+
+    const options = [
+      ...managers.map((manager) => ({
+        text: manager.name,
+        onPress: async () => {
+          try {
+            await assignEmployeeToManager(employee.id, manager.id);
+            await loadMembers();
+          } catch (err) {
+            Alert.alert("Error", err.message);
+          }
+        },
+      })),
+      {
+        text: "Remove Manager",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            await assignEmployeeToManager(employee.id, null);
+            await loadMembers();
+          } catch (err) {
+            Alert.alert("Error", err.message);
+          }
+        },
+      },
+      { text: "Cancel", style: "cancel" },
+    ];
+
+    Alert.alert(
+      "Assign Manager",
+      `Choose a manager for ${employee.name}:`,
+      options,
+    );
+  }
+
   function renderMember({ item }) {
-    const isAdmin = item.role === "admin";
+    const isMemberAdmin = item.role === "admin";
+    const isMemberManager = item.role === "manager";
+
+    const assignedManager = members.find(
+      (member) =>
+        member.role === "manager" &&
+        String(member.id) === String(item.managerId),
+    );
 
     return (
       <View style={styles.memberCard}>
@@ -61,11 +151,55 @@ export default function TeamScreen() {
           <Text style={styles.memberName}>{item.name}</Text>
           <Text style={styles.memberEmail}>{item.email}</Text>
 
-          <View style={[styles.roleBadge, isAdmin && styles.adminBadge]}>
-            <Text style={[styles.roleText, isAdmin && styles.adminRoleText]}>
-              {isAdmin ? "ADMIN" : "EMPLOYEE"}
+          <View
+            style={[
+              styles.roleBadge,
+              isMemberAdmin && styles.adminBadge,
+              isMemberManager && styles.managerBadge,
+            ]}
+          >
+            <Text
+              style={[
+                styles.roleText,
+                isMemberAdmin && styles.adminRoleText,
+                isMemberManager && styles.managerRoleText,
+              ]}
+            >
+              {isMemberAdmin
+                ? "ADMIN"
+                : isMemberManager
+                  ? "MANAGER"
+                  : "EMPLOYEE"}
             </Text>
           </View>
+
+          {isAdmin && item.role === "employee" && (
+            <Text style={styles.managerLabel}>
+              Manager: {assignedManager?.name || "Not assigned"}
+            </Text>
+          )}
+
+          {isAdmin && !isMemberAdmin && (
+            <View style={styles.actions}>
+              <Pressable
+                style={styles.actionButton}
+                onPress={() => handleRoleChange(item)}
+              >
+                <Text style={styles.actionText}>
+                  {isMemberManager ? "Make Employee" : "Make Manager"}
+                </Text>
+              </Pressable>
+
+              {item.role === "employee" && (
+                <Pressable
+                  style={[styles.actionButton, styles.assignButton]}
+                  onPress={() => handleManagerAssignment(item)}
+                >
+                  <Text style={styles.actionText}>Assign Manager</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
         </View>
       </View>
     );
@@ -82,18 +216,26 @@ export default function TeamScreen() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Team Management</Text>
-      <Text style={styles.subtitle}>View everyone registered in TaskFlow.</Text>
+      <Text style={styles.title}>
+        {isAdmin ? "Team Management" : "My Team"}
+      </Text>
+
+      <Text style={styles.subtitle}>
+        {isAdmin
+          ? "Manage roles and employee assignments."
+          : "View employees assigned to you."}
+      </Text>
 
       <View style={styles.summaryCard}>
         <Text style={styles.summaryNumber}>{members.length}</Text>
-        <Text style={styles.summaryLabel}>Total Team Members</Text>
+        <Text style={styles.summaryLabel}>
+          {isAdmin ? "Total Team Members" : "My Team Members"}
+        </Text>
       </View>
 
       {error ? (
         <View style={styles.center}>
           <Text style={styles.errorText}>{error}</Text>
-
           <Pressable style={styles.retryButton} onPress={loadMembers}>
             <Text style={styles.retryText}>Try Again</Text>
           </Pressable>
@@ -112,7 +254,11 @@ export default function TeamScreen() {
             />
           }
           ListEmptyComponent={
-            <Text style={styles.emptyText}>No team members found.</Text>
+            <Text style={styles.emptyText}>
+              {isAdmin
+                ? "No team members found."
+                : "No employees have been assigned to you yet."}
+            </Text>
           }
         />
       )}
@@ -165,7 +311,7 @@ const styles = StyleSheet.create({
   },
   memberCard: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     backgroundColor: Colors.surface,
     borderRadius: Theme.radius.lg,
     borderWidth: 1,
@@ -211,6 +357,9 @@ const styles = StyleSheet.create({
   adminBadge: {
     backgroundColor: "rgba(79,70,229,0.12)",
   },
+  managerBadge: {
+    backgroundColor: "rgba(245,158,11,0.12)",
+  },
   roleText: {
     color: Colors.secondary,
     fontSize: 10,
@@ -218,6 +367,34 @@ const styles = StyleSheet.create({
   },
   adminRoleText: {
     color: Colors.primary,
+  },
+  managerRoleText: {
+    color: "#D97706",
+  },
+  managerLabel: {
+    color: Colors.textSecondary,
+    fontSize: Theme.fontSize.sm,
+    marginTop: 8,
+  },
+  actions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 12,
+  },
+  actionButton: {
+    backgroundColor: Colors.primary,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: Theme.radius.md,
+  },
+  assignButton: {
+    backgroundColor: Colors.secondary,
+  },
+  actionText: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontWeight: "600",
   },
   message: {
     color: Colors.textSecondary,

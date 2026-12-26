@@ -102,7 +102,7 @@ export default function EditTaskScreen() {
         setEmployees(members.filter((member) => member.role === "employee"));
       }
     } catch (err) {
-      console.error("Loading task for editing failed:", err);
+      console.error("Loading task failed:", err);
       setError(err.message || "Unable to load task.");
     } finally {
       setIsLoading(false);
@@ -116,7 +116,7 @@ export default function EditTaskScreen() {
   );
 
   async function handleSave() {
-    if (!title.trim()) {
+    if (isAdmin && !title.trim()) {
       Alert.alert("Missing title", "Please enter a task title.");
       return;
     }
@@ -124,30 +124,36 @@ export default function EditTaskScreen() {
     try {
       setIsSaving(true);
 
-      const updates = {
-        title: title.trim(),
-        description: description.trim(),
-        priority,
-        status,
-        dueDate: dueDate || null,
-      };
-
-      if (isAdmin) {
-        updates.assignedTo = assignedTo || null;
-      }
+      // Employees can only update the task status.
+      const updates = isAdmin
+        ? {
+            title: title.trim(),
+            description: description.trim(),
+            priority,
+            status,
+            dueDate: dueDate || null,
+            assignedTo: assignedTo || null,
+          }
+        : { status };
 
       await updateTask(normalizedTaskId, updates);
 
-      Alert.alert("Success", "Your task has been updated!", [
-        {
-          text: "OK",
-          onPress: () =>
-            router.replace({
-              pathname: "/task-details",
-              params: { taskId: normalizedTaskId },
-            }),
-        },
-      ]);
+      Alert.alert(
+        "Success",
+        isAdmin
+          ? "Task updated successfully!"
+          : "Task status updated successfully!",
+        [
+          {
+            text: "OK",
+            onPress: () =>
+              router.replace({
+                pathname: "/task-details",
+                params: { taskId: normalizedTaskId },
+              }),
+          },
+        ],
+      );
     } catch (err) {
       console.error("Updating task failed:", err);
       Alert.alert("Update failed", err.message || "Unable to update task.");
@@ -169,7 +175,6 @@ export default function EditTaskScreen() {
     return (
       <View style={styles.center}>
         <Text style={styles.errorText}>{error}</Text>
-
         <Pressable style={styles.button} onPress={() => router.back()}>
           <Text style={styles.buttonText}>Go Back</Text>
         </Pressable>
@@ -190,35 +195,42 @@ export default function EditTaskScreen() {
           <Text style={styles.backLinkText}>← Back to Task Details</Text>
         </Pressable>
 
-        <Text style={styles.heading}>Edit Task</Text>
-        <Text style={styles.subtitle}>Update your task information.</Text>
+        <Text style={styles.heading}>
+          {isAdmin ? "Edit Task" : "Update Task Status"}
+        </Text>
+
+        <Text style={styles.subtitle}>
+          {isAdmin
+            ? "Update task information and assignment."
+            : "Choose the current progress of your task."}
+        </Text>
 
         <View style={styles.form}>
-          <Text style={styles.label}>Task Title *</Text>
-
-          <TextInput
-            style={styles.input}
-            placeholder="Enter task title"
-            placeholderTextColor={Colors.textSecondary}
-            value={title}
-            onChangeText={setTitle}
-            maxLength={120}
-          />
-
-          <Text style={styles.label}>Description</Text>
-
-          <TextInput
-            style={[styles.input, styles.textArea]}
-            placeholder="Describe your task..."
-            placeholderTextColor={Colors.textSecondary}
-            value={description}
-            onChangeText={setDescription}
-            multiline
-            textAlignVertical="top"
-          />
-
-          {isAdmin && (
+          {isAdmin ? (
             <>
+              <Text style={styles.label}>Task Title *</Text>
+
+              <TextInput
+                style={styles.input}
+                placeholder="Enter task title"
+                placeholderTextColor={Colors.textSecondary}
+                value={title}
+                onChangeText={setTitle}
+                maxLength={120}
+              />
+
+              <Text style={styles.label}>Description</Text>
+
+              <TextInput
+                style={[styles.input, styles.textArea]}
+                placeholder="Describe your task..."
+                placeholderTextColor={Colors.textSecondary}
+                value={description}
+                onChangeText={setDescription}
+                multiline
+                textAlignVertical="top"
+              />
+
               <Text style={styles.label}>Assign Employee</Text>
 
               <Pressable
@@ -257,32 +269,89 @@ export default function EditTaskScreen() {
                   </Text>
                 </Pressable>
               ))}
-            </>
-          )}
 
-          <Text style={styles.label}>Priority</Text>
+              <Text style={styles.label}>Priority</Text>
 
-          <View style={styles.optionsRow}>
-            {priorities.map((item) => (
+              <View style={styles.optionsRow}>
+                {priorities.map((item) => (
+                  <Pressable
+                    key={item}
+                    style={[
+                      styles.option,
+                      priority === item && styles.selectedOption,
+                    ]}
+                    onPress={() => setPriority(item)}
+                  >
+                    <Text
+                      style={[
+                        styles.optionText,
+                        priority === item && styles.selectedOptionText,
+                      ]}
+                    >
+                      {item.charAt(0).toUpperCase() + item.slice(1)}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              <Text style={styles.label}>Due Date</Text>
+
               <Pressable
-                key={item}
-                style={[
-                  styles.option,
-                  priority === item && styles.selectedOption,
-                ]}
-                onPress={() => setPriority(item)}
+                style={styles.input}
+                onPress={() => setShowDatePicker(true)}
               >
                 <Text
-                  style={[
-                    styles.optionText,
-                    priority === item && styles.selectedOptionText,
-                  ]}
+                  style={{
+                    color: dueDate ? Colors.text : Colors.textSecondary,
+                  }}
                 >
-                  {item.charAt(0).toUpperCase() + item.slice(1)}
+                  {dueDate || "Select a due date"}
                 </Text>
               </Pressable>
-            ))}
-          </View>
+
+              {showDatePicker && (
+                <DateTimePicker
+                  value={selectedDate}
+                  mode="date"
+                  display={Platform.OS === "ios" ? "spinner" : "default"}
+                  onChange={(event, date) => {
+                    setShowDatePicker(false);
+
+                    if (event.type === "set" && date) {
+                      setSelectedDate(date);
+
+                      const year = date.getFullYear();
+                      const month = String(date.getMonth() + 1).padStart(
+                        2,
+                        "0",
+                      );
+                      const day = String(date.getDate()).padStart(2, "0");
+
+                      setDueDate(`${year}-${month}-${day}`);
+                    }
+                  }}
+                />
+              )}
+
+              <Pressable
+                onPress={() => {
+                  setDueDate("");
+                  setSelectedDate(new Date());
+                  setShowDatePicker(false);
+                }}
+              >
+                <Text style={styles.helperText}>Clear deadline.</Text>
+              </Pressable>
+            </>
+          ) : (
+            <View style={styles.employeeStatusCard}>
+              <Text style={styles.label}>Select Task Status</Text>
+
+              <Text style={styles.statusDescription}>
+                Keep your team updated by selecting your current progress.
+              </Text>
+            </View>
+          )}
 
           <Text style={styles.label}>Status</Text>
 
@@ -308,52 +377,6 @@ export default function EditTaskScreen() {
             ))}
           </View>
 
-          <Text style={styles.label}>Due Date</Text>
-
-          <Pressable
-            style={styles.input}
-            onPress={() => setShowDatePicker(true)}
-          >
-            <Text
-              style={{ color: dueDate ? Colors.text : Colors.textSecondary }}
-            >
-              {dueDate || "Select a due date"}
-            </Text>
-          </Pressable>
-
-          {showDatePicker && (
-            <DateTimePicker
-              value={selectedDate}
-              mode="date"
-              display={Platform.OS === "ios" ? "spinner" : "default"}
-              onChange={(event, date) => {
-                setShowDatePicker(false);
-
-                if (event.type === "set" && date) {
-                  setSelectedDate(date);
-
-                  const year = date.getFullYear();
-                  const month = String(date.getMonth() + 1).padStart(2, "0");
-                  const day = String(date.getDate()).padStart(2, "0");
-
-                  setDueDate(`${year}-${month}-${day}`);
-                }
-              }}
-            />
-          )}
-
-          <Pressable
-            onPress={() => {
-              setDueDate("");
-              setSelectedDate(new Date());
-              setShowDatePicker(false);
-            }}
-          >
-            <Text style={styles.helperText}>
-              Clear deadline (leave task without a due date).
-            </Text>
-          </Pressable>
-
           <Pressable
             style={[styles.button, isSaving && styles.disabledButton]}
             onPress={handleSave}
@@ -362,7 +385,9 @@ export default function EditTaskScreen() {
             {isSaving ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <Text style={styles.buttonText}>Save Changes</Text>
+              <Text style={styles.buttonText}>
+                {isAdmin ? "Save Changes" : "Update Status"}
+              </Text>
             )}
           </Pressable>
         </View>
@@ -472,6 +497,14 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     borderRadius: Theme.radius.md,
     backgroundColor: Colors.background,
+  },
+  employeeStatusCard: {
+    marginBottom: Theme.spacing.sm,
+  },
+  statusDescription: {
+    fontSize: Theme.fontSize.sm,
+    color: Colors.textSecondary,
+    lineHeight: 21,
   },
   helperText: {
     fontSize: Theme.fontSize.sm,
