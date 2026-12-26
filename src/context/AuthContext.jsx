@@ -73,6 +73,35 @@ export function AuthProvider({ children }) {
     setUser(null);
   }
 
+  // Refresh the current user's information from the backend.
+  async function refreshUser() {
+    const currentToken = token || (await getToken());
+
+    if (!currentToken) {
+      throw new Error("You must be logged in to refresh your profile.");
+    }
+
+    const response = await fetch(`${API_URL}/api/auth/me`, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${currentToken}`,
+      },
+    });
+
+    const data = await response.json();
+
+    if (!response.ok || !data.success || !data.user) {
+      throw new Error(data.message || "Unable to refresh your profile.");
+    }
+
+    await saveUser(data.user);
+
+    setToken(currentToken);
+    setUser(data.user);
+
+    return data.user;
+  }
+
   const isAdmin = user?.role === "admin";
   const isEmployee = user?.role === "employee";
 
@@ -84,6 +113,7 @@ export function AuthProvider({ children }) {
         isLoading,
         login,
         logout,
+        refreshUser,
         isAuthenticated: !!token && !!user,
         isAdmin,
         isEmployee,

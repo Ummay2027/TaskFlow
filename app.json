@@ -33,7 +33,15 @@
           "imageWidth": 76
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      "@react-native-community/datetimepicker",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow TaskFlow to access your photos so you can choose a profile picture.",
+          "cameraPermission": "Allow TaskFlow to use your camera to take a profile picture."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

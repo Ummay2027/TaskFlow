@@ -1,41 +1,68 @@
-import { useRouter } from "expo-router";
-import { useState } from "react";
+import DateTimePicker from "@react-native-community/datetimepicker";
+import { Redirect, useRouter } from "expo-router";
+import { useEffect, useState } from "react";
 import {
-    Alert,
-    KeyboardAvoidingView,
-    Platform,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 
 import Colors from "../../constants/colors";
 import Theme from "../../constants/theme";
+import { useAuth } from "../../context/AuthContext";
 import { createTask } from "../../services/taskService";
+import { getManagerTeam, getTeamMembers } from "../../services/userService";
 
 export default function AddTaskScreen() {
   const router = useRouter();
+  const { isAdmin, user } = useAuth();
+  const isManager = user?.role === "manager";
+  const canCreateTasks = isAdmin || isManager;
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState("medium");
   const [dueDate, setDueDate] = useState("");
+  const [selectedDate, setSelectedDate] = useState(new Date());
+  const [showDatePicker, setShowDatePicker] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+
+  const [employees, setEmployees] = useState([]);
+  const [selectedEmployee, setSelectedEmployee] = useState(null);
+  const [isLoadingEmployees, setIsLoadingEmployees] = useState(false);
+
+  useEffect(() => {
+    if (!canCreateTasks) return;
+
+    async function loadEmployees() {
+      try {
+        setIsLoadingEmployees(true);
+
+        const members = isAdmin
+          ? await getTeamMembers()
+          : await getManagerTeam();
+
+        setEmployees(members.filter((member) => member.role === "employee"));
+      } catch (error) {
+        Alert.alert("Error", error.message);
+      } finally {
+        setIsLoadingEmployees(false);
+      }
+    }
+
+    loadEmployees();
+  }, [canCreateTasks, isAdmin]);
 
   async function handleCreateTask() {
     if (!title.trim()) {
       Alert.alert("Missing title", "Please enter a task title.");
-      return;
-    }
-
-    if (dueDate.trim() && Number.isNaN(Date.parse(dueDate))) {
-      Alert.alert(
-        "Invalid date",
-        "Please enter a valid date in YYYY-MM-DD format.",
-      );
       return;
     }
 
@@ -47,6 +74,9 @@ export default function AddTaskScreen() {
         description: description.trim(),
         priority,
         dueDate: dueDate.trim() || null,
+        ...(canCreateTasks && selectedEmployee
+          ? { assignedTo: selectedEmployee.id }
+          : {}),
       });
 
       Alert.alert("Success", "Your task has been created!", [
@@ -56,10 +86,14 @@ export default function AddTaskScreen() {
         },
       ]);
     } catch (error) {
-      Alert.alert("Error", error.message);
+      Alert.alert("Error", error.message || "Unable to create task.");
     } finally {
       setIsSaving(false);
     }
+  }
+
+  if (!canCreateTasks) {
+    return <Redirect href="/home" />;
   }
 
   return (
@@ -76,6 +110,7 @@ export default function AddTaskScreen() {
 
         <View style={styles.form}>
           <Text style={styles.label}>Task Title *</Text>
+
           <TextInput
             style={styles.input}
             placeholder="Enter task title"
@@ -86,6 +121,7 @@ export default function AddTaskScreen() {
           />
 
           <Text style={styles.label}>Description</Text>
+
           <TextInput
             style={[styles.input, styles.textArea]}
             placeholder="Describe your task..."
@@ -97,7 +133,79 @@ export default function AddTaskScreen() {
             maxLength={2000}
           />
 
+          {canCreateTasks && (
+            <>
+              <Text style={styles.label}>Assign To</Text>
+
+              {isLoadingEmployees ? (
+                <ActivityIndicator
+                  color={Colors.primary}
+                  style={styles.loader}
+                />
+              ) : employees.length === 0 ? (
+                <Text style={styles.helperText}>No employees available.</Text>
+              ) : (
+                <View style={styles.employeeContainer}>
+                  <Pressable
+                    style={[
+                      styles.employeeOption,
+                      selectedEmployee === null && styles.selectedEmployee,
+                    ]}
+                    onPress={() => setSelectedEmployee(null)}
+                  >
+                    <Text
+                      style={[
+                        styles.employeeText,
+                        selectedEmployee === null &&
+                          styles.selectedEmployeeText,
+                      ]}
+                    >
+                      Leave Unassigned
+                    </Text>
+                  </Pressable>
+
+                  {employees.map((employee) => {
+                    const isSelected = selectedEmployee?.id === employee.id;
+
+                    return (
+                      <Pressable
+                        key={employee.id}
+                        style={[
+                          styles.employeeOption,
+                          isSelected && styles.selectedEmployee,
+                        ]}
+                        onPress={() => setSelectedEmployee(employee)}
+                      >
+                        <View>
+                          <Text
+                            style={[
+                              styles.employeeText,
+                              isSelected && styles.selectedEmployeeText,
+                            ]}
+                          >
+                            {employee.name}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.employeeEmail,
+                              isSelected && styles.selectedEmployeeText,
+                            ]}
+                          >
+                            {employee.email}
+                          </Text>
+                        </View>
+
+                        {isSelected && <Text style={styles.checkmark}>✓</Text>}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+            </>
+          )}
+
           <Text style={styles.label}>Priority</Text>
+
           <View style={styles.priorityContainer}>
             {["low", "medium", "high"].map((item) => (
               <Pressable
@@ -121,23 +229,63 @@ export default function AddTaskScreen() {
           </View>
 
           <Text style={styles.label}>Due Date (Optional)</Text>
-          <TextInput
+
+          <Pressable
             style={styles.input}
-            placeholder="YYYY-MM-DD"
-            placeholderTextColor={Colors.textSecondary}
-            value={dueDate}
-            onChangeText={setDueDate}
-            keyboardType="numbers-and-punctuation"
-          />
+            onPress={() => setShowDatePicker(true)}
+          >
+            <Text
+              style={{
+                color: dueDate ? Colors.text : Colors.textSecondary,
+              }}
+            >
+              {dueDate || "Select a due date"}
+            </Text>
+          </Pressable>
+
+          {showDatePicker && (
+            <DateTimePicker
+              value={selectedDate}
+              mode="date"
+              display={Platform.OS === "ios" ? "spinner" : "default"}
+              onChange={(event, date) => {
+                setShowDatePicker(false);
+
+                if (event.type === "set" && date) {
+                  setSelectedDate(date);
+
+                  const year = date.getFullYear();
+                  const month = String(date.getMonth() + 1).padStart(2, "0");
+                  const day = String(date.getDate()).padStart(2, "0");
+
+                  setDueDate(`${year}-${month}-${day}`);
+                }
+              }}
+            />
+          )}
+
+          <Pressable
+            onPress={() => {
+              setDueDate("");
+              setSelectedDate(new Date());
+              setShowDatePicker(false);
+            }}
+          >
+            <Text style={styles.helperText}>
+              Clear deadline (leave task without a due date).
+            </Text>
+          </Pressable>
 
           <Pressable
             style={[styles.createButton, isSaving && styles.disabledButton]}
             onPress={handleCreateTask}
             disabled={isSaving}
           >
-            <Text style={styles.createButtonText}>
-              {isSaving ? "Creating..." : "Create Task"}
-            </Text>
+            {isSaving ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.createButtonText}>Create Task</Text>
+            )}
           </Pressable>
         </View>
       </ScrollView>
@@ -154,6 +302,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     padding: Theme.spacing.lg,
     paddingTop: Theme.spacing.xl,
+    paddingBottom: 120,
   },
   heading: {
     fontSize: Theme.fontSize.xxl,
@@ -181,18 +330,61 @@ const styles = StyleSheet.create({
     marginTop: Theme.spacing.md,
   },
   input: {
-    height: 52,
+    minHeight: 52,
+    justifyContent: "center",
     borderWidth: 1,
     borderColor: Colors.border,
     borderRadius: Theme.radius.md,
     paddingHorizontal: Theme.spacing.md,
+    paddingVertical: Theme.spacing.md,
     fontSize: Theme.fontSize.md,
     color: Colors.text,
     backgroundColor: Colors.background,
   },
   textArea: {
     height: 110,
-    paddingTop: Theme.spacing.md,
+    textAlignVertical: "top",
+  },
+  employeeContainer: {
+    gap: Theme.spacing.sm,
+  },
+  employeeOption: {
+    padding: Theme.spacing.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Theme.radius.md,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  selectedEmployee: {
+    borderColor: Colors.primary,
+    backgroundColor: "#EEF2FF",
+  },
+  employeeText: {
+    color: Colors.text,
+    fontSize: Theme.fontSize.md,
+    fontWeight: "600",
+  },
+  employeeEmail: {
+    color: Colors.textSecondary,
+    fontSize: Theme.fontSize.sm,
+    marginTop: 3,
+  },
+  selectedEmployeeText: {
+    color: Colors.primary,
+  },
+  checkmark: {
+    color: Colors.primary,
+    fontSize: 20,
+    fontWeight: "bold",
+  },
+  helperText: {
+    color: Colors.textSecondary,
+    fontSize: Theme.fontSize.sm,
+  },
+  loader: {
+    marginVertical: Theme.spacing.md,
   },
   priorityContainer: {
     flexDirection: "row",
@@ -216,6 +408,11 @@ const styles = StyleSheet.create({
   },
   selectedPriorityText: {
     color: "#FFFFFF",
+  },
+  helperText: {
+    fontSize: Theme.fontSize.sm,
+    color: Colors.textSecondary,
+    marginTop: Theme.spacing.sm,
   },
   createButton: {
     height: 54,

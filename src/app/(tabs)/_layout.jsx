@@ -1,9 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Redirect, Tabs } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import Colors from "../../constants/colors";
 import { useAuth } from "../../context/AuthContext";
+import { getUnreadNotificationCount } from "../../services/notificationService";
 
 function GlassBackground() {
   return <View pointerEvents="none" style={styles.glass} />;
@@ -36,7 +38,29 @@ function CustomTabButton({
 }
 
 export default function PublicTabLayout() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, isAdmin, user } = useAuth();
+
+  const isManager = user?.role === "manager";
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const loadUnreadCount = useCallback(async () => {
+    try {
+      const data = await getUnreadNotificationCount();
+      setUnreadCount(data.unreadCount || 0);
+    } catch (error) {
+      console.error("Loading unread notification count failed:", error);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    loadUnreadCount();
+
+    const interval = setInterval(loadUnreadCount, 30000);
+
+    return () => clearInterval(interval);
+  }, [isAuthenticated, loadUnreadCount]);
 
   if (isLoading) return null;
 
@@ -107,9 +131,31 @@ export default function PublicTabLayout() {
       />
 
       <Tabs.Screen
+        name="notifications"
+        options={{
+          title: "Alerts",
+          tabBarBadge:
+            unreadCount > 0
+              ? unreadCount > 99
+                ? "99+"
+                : unreadCount
+              : undefined,
+          tabBarBadgeStyle: styles.notificationBadge,
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons
+              name={focused ? "notifications" : "notifications-outline"}
+              color={color}
+              size={size}
+            />
+          ),
+        }}
+      />
+
+      <Tabs.Screen
         name="add-task"
         options={{
           title: "Add Task",
+          href: isAdmin || isManager ? undefined : null,
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="add-circle-outline" color={color} size={size + 3} />
           ),
@@ -117,12 +163,13 @@ export default function PublicTabLayout() {
       />
 
       <Tabs.Screen
-        name="about"
+        name="team"
         options={{
-          title: "About",
+          title: "Team",
+          href: isAdmin || isManager ? undefined : null,
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
-              name={focused ? "checkmark-circle" : "checkmark-circle-outline"}
+              name={focused ? "people" : "people-outline"}
               color={color}
               size={size}
             />
@@ -131,23 +178,16 @@ export default function PublicTabLayout() {
       />
 
       <Tabs.Screen
-        name="contact"
+        name="profile"
         options={{
-          title: "Contact",
+          title: "Profile",
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
-              name={focused ? "calendar" : "calendar-outline"}
+              name={focused ? "person" : "person-outline"}
               color={color}
               size={size}
             />
           ),
-        }}
-      />
-
-      <Tabs.Screen
-        name="task-details"
-        options={{
-          href: null,
         }}
       />
     </Tabs>
@@ -167,5 +207,11 @@ const styles = StyleSheet.create({
   },
   activeTabButton: {
     backgroundColor: "rgba(79,70,229,0.08)",
+  },
+  notificationBadge: {
+    backgroundColor: Colors.error,
+    color: "#FFFFFF",
+    fontSize: 10,
+    fontWeight: "700",
   },
 });

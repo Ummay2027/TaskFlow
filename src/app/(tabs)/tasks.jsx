@@ -1,10 +1,10 @@
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  FlatList,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -35,7 +35,11 @@ const PRIORITY_OPTIONS = [
 
 export default function TasksScreen() {
   const router = useRouter();
+  const { filter } = useLocalSearchParams();
+  const overdueOnly = filter === "overdue";
+
   const { isAdmin, user } = useAuth();
+  const isManager = user?.role === "manager";
 
   const [tasks, setTasks] = useState([]);
   const [employees, setEmployees] = useState([]);
@@ -58,7 +62,9 @@ export default function TasksScreen() {
     priority: "",
   });
 
-  // Automatically search 500ms after typing stops.
+  const [sortOrder, setSortOrder] = useState("default");
+
+  // Automatically apply title search after typing stops.
   useEffect(() => {
     const timer = setTimeout(() => {
       setActiveFilters((previous) => ({
@@ -71,11 +77,6 @@ export default function TasksScreen() {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  const [searchQuery, setSearchQuery] = useState("");
-
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [priorityFilter, setPriorityFilter] = useState("all");
-
   const loadTasks = useCallback(
     async (page = 1, refresh = false, filters = activeFilters) => {
       try {
@@ -87,12 +88,48 @@ export default function TasksScreen() {
 
         setError("");
 
-        const data = await getTasks(page, PAGE_SIZE, filters);
+        if (overdueOnly) {
+          // Load every matching page so no overdue tasks are missed.
+          let allTasks = [];
+          const firstPage = await getTasks(1, 50, filters);
 
-        setTasks(data.tasks || []);
-        setCurrentPage(data.currentPage || page);
-        setTotalPages(data.totalPages || 1);
-        setTotalTasks(data.totalTasks || 0);
+          allTasks = firstPage.tasks || [];
+
+          const pagesToLoad = firstPage.totalPages || 1;
+
+          for (let nextPage = 2; nextPage <= pagesToLoad; nextPage++) {
+            const nextData = await getTasks(nextPage, 50, filters);
+            allTasks = allTasks.concat(nextData.tasks || []);
+          }
+
+          const now = new Date();
+          const today = `${now.getFullYear()}-${String(
+            now.getMonth() + 1,
+          ).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+
+          const overdueTasks = allTasks.filter(
+            (task) =>
+              task.status !== "completed" &&
+              task.dueDate &&
+              String(task.dueDate).slice(0, 10) < today,
+          );
+
+          setTotalTasks(overdueTasks.length);
+          setTotalPages(
+            Math.max(1, Math.ceil(overdueTasks.length / PAGE_SIZE)),
+          );
+          setCurrentPage(page);
+
+          const startIndex = (page - 1) * PAGE_SIZE;
+          setTasks(overdueTasks.slice(startIndex, startIndex + PAGE_SIZE));
+        } else {
+          const data = await getTasks(page, PAGE_SIZE, filters);
+
+          setTasks(data.tasks || []);
+          setCurrentPage(data.currentPage || page);
+          setTotalPages(data.totalPages || 1);
+          setTotalTasks(data.totalTasks || 0);
+        }
 
         if (isAdmin) {
           try {
@@ -112,7 +149,7 @@ export default function TasksScreen() {
         setIsRefreshing(false);
       }
     },
-    [isAdmin, activeFilters],
+    [isAdmin, activeFilters, overdueOnly],
   );
 
   useFocusEffect(
@@ -142,18 +179,84 @@ export default function TasksScreen() {
     });
 
     setCurrentPage(1);
+    setSortOrder("default");
   }
 
   function formatDate(date) {
     if (!date) return "No deadline";
 
-    const parsedDate = new Date(date);
+    const dateString = String(date).slice(0, 10);
+    const parts = dateString.split("-");
+
+    if (parts.length !== 3) return "Invalid date";
+
+    const parsedDate = new Date(
+      Number(parts[0]),
+      Number(parts[1]) - 1,
+      Number(parts[2]),
+    );
 
     if (Number.isNaN(parsedDate.getTime())) {
       return "Invalid date";
     }
 
     return parsedDate.toLocaleDateString();
+  }
+
+  function getDeadlineInfo(date, status) {
+    if (!date) {
+      return {
+        label: "No deadline",
+        color: Colors.textSecondary,
+        backgroundColor: Colors.border,
+      };
+    }
+
+    if (status === "completed") {
+      return {
+        label: "Completed",
+        color: "#16A34A",
+        backgroundColor: "#DCFCE7",
+      };
+    }
+
+    const dueDate = String(date).slice(0, 10);
+
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+      2,
+      "0",
+    )}-${String(now.getDate()).padStart(2, "0")}`;
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+      return {
+        label: "Invalid date",
+        color: Colors.textSecondary,
+        backgroundColor: Colors.border,
+      };
+    }
+
+    if (dueDate < today) {
+      return {
+        label: "Overdue",
+        color: "#DC2626",
+        backgroundColor: "#FEE2E2",
+      };
+    }
+
+    if (dueDate === today) {
+      return {
+        label: "Due today",
+        color: "#D97706",
+        backgroundColor: "#FEF3C7",
+      };
+    }
+
+    return {
+      label: "Upcoming",
+      color: "#16A34A",
+      backgroundColor: "#DCFCE7",
+    };
   }
 
   function getPriorityColor(priority) {
@@ -190,7 +293,34 @@ export default function TasksScreen() {
     return employee?.name || "Assigned employee";
   }
 
-<<<<<<< Updated upstream
+  function getSortedTasks() {
+    const sorted = [...tasks];
+
+    if (sortOrder === "default") {
+      return sorted;
+    }
+
+    return sorted.sort((a, b) => {
+      const dateA = a.dueDate ? String(a.dueDate).slice(0, 10) : null;
+      const dateB = b.dueDate ? String(b.dueDate).slice(0, 10) : null;
+
+      // Tasks without deadlines always appear last.
+      if (!dateA && !dateB) return 0;
+      if (!dateA) return 1;
+      if (!dateB) return -1;
+
+      if (sortOrder === "earliest") {
+        return dateA.localeCompare(dateB);
+      }
+
+      if (sortOrder === "latest") {
+        return dateB.localeCompare(dateA);
+      }
+
+      return 0;
+    });
+  }
+
   function renderFilterOptions(options, selectedValue, onSelect) {
     return (
       <View style={styles.filterOptions}>
@@ -219,73 +349,11 @@ export default function TasksScreen() {
         })}
       </View>
     );
-=======
-  function getStatusCounts() {
-    return {
-      all: tasks.length,
-      todo: tasks.filter((task) => !task.status || task.status === "todo")
-        .length,
-      inProgress: tasks.filter((task) => task.status === "in-progress").length,
-      completed: tasks.filter((task) => task.status === "completed").length,
-    };
-  }
-  function getSortedTasks() {
-    let filtered = [...tasks];
-
-    // Search by task title.
-    if (searchQuery.trim()) {
-      const query = searchQuery.trim().toLowerCase();
-
-      filtered = filtered.filter((task) =>
-        (task.title || "").toLowerCase().includes(query),
-      );
-    }
-
-    if (statusFilter !== "all") {
-      filtered = filtered.filter(
-        (task) => (task.status || "todo") === statusFilter,
-      );
-    }
-
-    if (priorityFilter !== "all") {
-      filtered = filtered.filter(
-        (task) => (task.priority || "medium") === priorityFilter,
-      );
-    }
-
-    if (sortOrder === "default") {
-      return filtered;
-    }
-
-    return filtered.sort((a, b) => {
-      const dateA = a.dueDate ? String(a.dueDate).slice(0, 10) : null;
-      const dateB = b.dueDate ? String(b.dueDate).slice(0, 10) : null;
-
-      if (!dateA && !dateB) return 0;
-      if (!dateA) return 1;
-      if (!dateB) return -1;
-
-      if (sortOrder === "earliest") {
-        return dateA.localeCompare(dateB);
-      }
-
-      if (sortOrder === "latest") {
-        return dateB.localeCompare(dateA);
-      }
-
-      return 0;
-    });
->>>>>>> Stashed changes
-  }
-
-  function clearAllFilters() {
-    setSearchQuery("");
-    setStatusFilter("all");
-    setPriorityFilter("all");
-    setSortOrder("default");
   }
 
   function renderTask({ item }) {
+    const deadlineInfo = getDeadlineInfo(item.dueDate, item.status);
+
     return (
       <Pressable
         style={styles.taskCard}
@@ -327,6 +395,21 @@ export default function TasksScreen() {
           <Text style={styles.deadline}>{formatDate(item.dueDate)}</Text>
         </View>
 
+        <View style={styles.deadlineBadgeContainer}>
+          <View
+            style={[
+              styles.deadlineBadge,
+              { backgroundColor: deadlineInfo.backgroundColor },
+            ]}
+          >
+            <Text
+              style={[styles.deadlineBadgeText, { color: deadlineInfo.color }]}
+            >
+              {deadlineInfo.label}
+            </Text>
+          </View>
+        </View>
+
         <Text style={styles.tapHint}>Tap to view details →</Text>
       </Pressable>
     );
@@ -342,31 +425,51 @@ export default function TasksScreen() {
   }
 
   return (
-    <View style={styles.container}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.scrollContent}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      refreshControl={
+        <RefreshControl
+          refreshing={isRefreshing}
+          onRefresh={() => loadTasks(currentPage, true, activeFilters)}
+          colors={[Colors.primary]}
+        />
+      }
+    >
+      {/* Header */}
       <View style={styles.header}>
         <View>
           <Text style={styles.heading}>
-            {isAdmin ? "All Tasks" : "My Tasks"}
+            {overdueOnly ? "Overdue Tasks" : isAdmin ? "All Tasks" : "My Tasks"}
           </Text>
+
           <Text style={styles.subtitle}>
-<<<<<<< Updated upstream
             {totalTasks} {totalTasks === 1 ? "task" : "tasks"} found.
-=======
-            {getSortedTasks().length}{" "}
-            {getSortedTasks().length === 1 ? "task" : "tasks"}
-            {searchQuery.trim() ? " found" : " in total"}
->>>>>>> Stashed changes
           </Text>
         </View>
 
-        <Pressable
-          style={styles.addButton}
-          onPress={() => router.push("/add-task")}
-        >
-          <Text style={styles.addButtonText}>+ Add Task</Text>
-        </Pressable>
+        {(isAdmin || isManager) && (
+          <Pressable
+            style={styles.addButton}
+            onPress={() => router.push("/add-task")}
+          >
+            <Text style={styles.addButtonText}>+ Add Task</Text>
+          </Pressable>
+        )}
       </View>
 
+      {overdueOnly && (
+        <Pressable
+          style={styles.clearFilterButton}
+          onPress={() => router.replace("/tasks")}
+        >
+          <Text style={styles.clearFilterText}>← Show All Tasks</Text>
+        </Pressable>
+      )}
+
+      {/* Filters */}
       <View style={styles.filtersContainer}>
         <TextInput
           style={styles.searchInput}
@@ -377,7 +480,6 @@ export default function TasksScreen() {
           returnKeyType="search"
         />
 
-<<<<<<< Updated upstream
         <Text style={styles.filterLabel}>Status</Text>
         {renderFilterOptions(STATUS_OPTIONS, selectedStatus, setSelectedStatus)}
 
@@ -396,91 +498,10 @@ export default function TasksScreen() {
           <Pressable style={styles.clearButton} onPress={handleClearFilters}>
             <Text style={styles.clearButtonText}>Clear</Text>
           </Pressable>
-=======
-      <View style={styles.searchContainer}>
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search tasks by title..."
-          placeholderTextColor={Colors.textSecondary}
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          autoCapitalize="none"
-          returnKeyType="search"
-        />
-
-        {searchQuery.length > 0 && (
-          <Pressable onPress={() => setSearchQuery("")}>
-            <Text style={styles.clearSearch}>✕</Text>
-          </Pressable>
-        )}
+        </View>
       </View>
 
-      <View style={styles.filterContainer}>
-        {[
-          { label: "All", value: "all", count: getStatusCounts().all },
-          { label: "To Do", value: "todo", count: getStatusCounts().todo },
-          {
-            label: "In Progress",
-            value: "in-progress",
-            count: getStatusCounts().inProgress,
-          },
-          {
-            label: "Completed",
-            value: "completed",
-            count: getStatusCounts().completed,
-          },
-        ].map((option) => (
-          <Pressable
-            key={option.value}
-            style={[
-              styles.filterButton,
-              statusFilter === option.value && styles.activeFilterButton,
-            ]}
-            onPress={() => setStatusFilter(option.value)}
-          >
-            <Text
-              style={[
-                styles.filterButtonText,
-                statusFilter === option.value && styles.activeFilterButtonText,
-              ]}
-            >
-              {option.label} ({option.count})
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-
-      <View style={styles.priorityFilterContainer}>
-        <Text style={styles.priorityFilterLabel}>Priority:</Text>
-
-        {[
-          { label: "All", value: "all" },
-          { label: "High", value: "high" },
-          { label: "Medium", value: "medium" },
-          { label: "Low", value: "low" },
-        ].map((option) => (
-          <Pressable
-            key={option.value}
-            style={[
-              styles.priorityFilterButton,
-              priorityFilter === option.value &&
-                styles.activePriorityFilterButton,
-            ]}
-            onPress={() => setPriorityFilter(option.value)}
-          >
-            <Text
-              style={[
-                styles.priorityFilterText,
-                priorityFilter === option.value &&
-                  styles.activePriorityFilterText,
-              ]}
-            >
-              {option.label}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-
+      {/* Sorting */}
       <View style={styles.sortContainer}>
         <Text style={styles.sortLabel}>Sort by deadline:</Text>
 
@@ -504,22 +525,18 @@ export default function TasksScreen() {
                   sortOrder === option.value && styles.activeSortButtonText,
                 ]}
               >
-                {option.label} ({option.count})
+                {option.label}
               </Text>
             </Pressable>
           ))}
->>>>>>> Stashed changes
         </View>
-
-        <Pressable style={styles.clearAllButton} onPress={clearAllFilters}>
-          <Text style={styles.clearAllIcon}>↻</Text>
-          <Text style={styles.clearAllButtonText}>Reset filters</Text>
-        </Pressable>
       </View>
 
+      {/* Tasks */}
       {error ? (
         <View style={styles.errorContainer}>
           <Text style={styles.errorText}>{error}</Text>
+
           <Pressable
             onPress={() => loadTasks(currentPage, false, activeFilters)}
           >
@@ -528,67 +545,27 @@ export default function TasksScreen() {
         </View>
       ) : (
         <>
-          <FlatList
-            data={tasks}
-            keyExtractor={(item) => String(item._id)}
-            renderItem={renderTask}
-            contentContainerStyle={styles.list}
-            refreshControl={
-              <RefreshControl
-                refreshing={isRefreshing}
-                onRefresh={() => loadTasks(currentPage, true, activeFilters)}
-                colors={[Colors.primary]}
-              />
-            }
-            ListEmptyComponent={
+          <View style={styles.list}>
+            {getSortedTasks().length === 0 ? (
               <View style={styles.emptyContainer}>
-<<<<<<< Updated upstream
-                <Text style={styles.emptyTitle}>No tasks found</Text>
-                <Text style={styles.emptyText}>
-                  Try changing your search or filters.
-=======
-                <View style={styles.emptyIconContainer}>
-                  <Text style={styles.emptyIcon}>📋</Text>
-                </View>
-
                 <Text style={styles.emptyTitle}>
-                  {searchQuery.trim()
-                    ? "No matching tasks"
-                    : statusFilter !== "all" || priorityFilter !== "all"
-                      ? "No tasks found"
-                      : overdueOnly
-                        ? "You're all caught up!"
-                        : "No tasks yet"}
+                  {overdueOnly ? "No overdue tasks!" : "No tasks found"}
                 </Text>
 
                 <Text style={styles.emptyText}>
-                  {searchQuery.trim() ||
-                  statusFilter !== "all" ||
-                  priorityFilter !== "all"
-                    ? "Try changing your search or filters to find what you're looking for."
-                    : overdueOnly
-                      ? "You have no overdue tasks. Keep up the great work!"
-                      : "Tasks assigned to you will appear here."}
->>>>>>> Stashed changes
+                  {overdueOnly
+                    ? "You're all caught up. Keep up the good work!"
+                    : "Try changing your search or filters."}
                 </Text>
-
-                {(searchQuery.trim() ||
-                  statusFilter !== "all" ||
-                  priorityFilter !== "all" ||
-                  sortOrder !== "default") && (
-                  <Pressable
-                    style={styles.emptyResetButton}
-                    onPress={clearAllFilters}
-                  >
-                    <Text style={styles.emptyResetButtonText}>
-                      Reset filters
-                    </Text>
-                  </Pressable>
-                )}
               </View>
-            }
-          />
+            ) : (
+              getSortedTasks().map((task) => (
+                <View key={String(task._id)}>{renderTask({ item: task })}</View>
+              ))
+            )}
+          </View>
 
+          {/* Pagination */}
           {totalPages > 1 && (
             <View style={styles.pagination}>
               <Pressable
@@ -634,7 +611,7 @@ export default function TasksScreen() {
           )}
         </>
       )}
-    </View>
+    </ScrollView>
   );
 }
 
@@ -644,6 +621,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
     paddingTop: 60,
     paddingHorizontal: Theme.spacing.lg,
+  },
+  scrollContent: {
+    paddingBottom: 150,
   },
   header: {
     flexDirection: "row",
@@ -748,8 +728,41 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     fontWeight: "600",
   },
+  sortContainer: {
+    marginBottom: Theme.spacing.md,
+  },
+  sortLabel: {
+    color: Colors.textSecondary,
+    fontSize: Theme.fontSize.sm,
+    fontWeight: "600",
+    marginBottom: Theme.spacing.sm,
+  },
+  sortOptions: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  sortButton: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: Theme.radius.full,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  activeSortButton: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  sortButtonText: {
+    color: Colors.textSecondary,
+    fontSize: Theme.fontSize.sm,
+    fontWeight: "600",
+  },
+  activeSortButtonText: {
+    color: "#FFFFFF",
+  },
   list: {
-    paddingBottom: 110,
+    paddingBottom: 10,
     flexGrow: 1,
   },
   taskCard: {
@@ -818,6 +831,19 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     fontSize: Theme.fontSize.sm,
   },
+  deadlineBadgeContainer: {
+    flexDirection: "row",
+    marginTop: Theme.spacing.sm,
+  },
+  deadlineBadge: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: Theme.radius.full,
+  },
+  deadlineBadgeText: {
+    fontSize: Theme.fontSize.sm,
+    fontWeight: "700",
+  },
   tapHint: {
     color: Colors.primary,
     fontSize: Theme.fontSize.sm,
@@ -867,7 +893,6 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     paddingVertical: Theme.spacing.md,
-    paddingBottom: 100,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
   },
@@ -892,8 +917,6 @@ const styles = StyleSheet.create({
     fontSize: Theme.fontSize.md,
     fontWeight: "600",
   },
-<<<<<<< Updated upstream
-=======
   clearFilterButton: {
     alignSelf: "flex-start",
     marginBottom: Theme.spacing.md,
@@ -902,155 +925,9 @@ const styles = StyleSheet.create({
     borderRadius: Theme.radius.md,
     backgroundColor: "#E0E7FF",
   },
-
   clearFilterText: {
     color: Colors.primary,
     fontWeight: "700",
     fontSize: Theme.fontSize.sm,
   },
-  searchContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Theme.radius.md,
-    paddingHorizontal: 14,
-    marginBottom: Theme.spacing.md,
-  },
-
-  searchInput: {
-    flex: 1,
-    height: 48,
-    color: Colors.text,
-    fontSize: Theme.fontSize.md,
-  },
-
-  clearSearch: {
-    color: Colors.textSecondary,
-    fontSize: 18,
-    fontWeight: "700",
-    padding: 6,
-  },
-  filterContainer: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginBottom: Theme.spacing.md,
-  },
-
-  filterButton: {
-    paddingHorizontal: 13,
-    paddingVertical: 9,
-    borderRadius: Theme.radius.full,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
-  },
-
-  activeFilterButton: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-
-  filterButtonText: {
-    color: Colors.textSecondary,
-    fontSize: Theme.fontSize.sm,
-    fontWeight: "600",
-  },
-
-  activeFilterButtonText: {
-    color: "#FFFFFF",
-  },
-
-  priorityFilterContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: 7,
-    marginBottom: Theme.spacing.md,
-  },
-
-  priorityFilterLabel: {
-    color: Colors.textSecondary,
-    fontSize: Theme.fontSize.sm,
-    fontWeight: "600",
-  },
-
-  priorityFilterButton: {
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: Theme.radius.full,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
-  },
-
-  activePriorityFilterButton: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-
-  priorityFilterText: {
-    color: Colors.textSecondary,
-    fontSize: 11,
-    fontWeight: "600",
-  },
-
-  activePriorityFilterText: {
-    color: "#FFFFFF",
-  },
-  clearAllButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    alignSelf: "flex-end",
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-    borderRadius: Theme.radius.full,
-    marginBottom: Theme.spacing.md,
-    gap: 6,
-  },
-
-  clearAllIcon: {
-    fontSize: 16,
-    color: Colors.primary,
-    fontWeight: "700",
-  },
-
-  clearAllButtonText: {
-    color: Colors.text,
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  emptyIconContainer: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: "#EEF2FF",
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 18,
-  },
-
-  emptyIcon: {
-    fontSize: 34,
-  },
-
-  emptyResetButton: {
-    backgroundColor: Colors.primary,
-    paddingHorizontal: 20,
-    paddingVertical: 11,
-    borderRadius: Theme.radius.md,
-    marginTop: 18,
-  },
-
-  emptyResetButtonText: {
-    color: "#FFFFFF",
-    fontSize: Theme.fontSize.sm,
-    fontWeight: "700",
-  },
->>>>>>> Stashed changes
 });

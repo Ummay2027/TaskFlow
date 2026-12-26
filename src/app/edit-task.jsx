@@ -1,3 +1,4 @@
+import DateTimePicker from "@react-native-community/datetimepicker";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import {
@@ -17,7 +18,7 @@ import Colors from "../constants/colors";
 import Theme from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
 import { getTasks, updateTask } from "../services/taskService";
-import { getTeamMembers } from "../services/userService";
+import { getManagerTeam, getTeamMembers } from "../services/userService";
 
 const priorities = ["low", "medium", "high"];
 
@@ -29,18 +30,23 @@ const statuses = [
 
 export default function EditTaskScreen() {
   const router = useRouter();
-  const { isAdmin } = useAuth();
-
-  const [employees, setEmployees] = useState([]);
-  const [assignedTo, setAssignedTo] = useState(null);
-  const [isLoadingEmployees, setIsLoadingEmployees] = useState(false);
   const { taskId } = useLocalSearchParams();
+  const { isAdmin, user } = useAuth();
+
+  const isManager = user?.role === "manager";
+  const canEditTask = isAdmin || isManager;
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState("medium");
   const [status, setStatus] = useState("todo");
+
+  const [assignedTo, setAssignedTo] = useState("");
+  const [employees, setEmployees] = useState([]);
+
   const [dueDate, setDueDate] = useState("");
+  const [selectedDate, setSelectedDate] = useState(new Date());
+  const [showDatePicker, setShowDatePicker] = useState(false);
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -53,49 +59,53 @@ export default function EditTaskScreen() {
       setIsLoading(true);
       setError("");
 
-      const data = await getTasks();
+      let foundTask = null;
+      let page = 1;
+      let totalPages = 1;
 
-      const foundTask = (data.tasks || []).find(
-        (item) => item._id === normalizedTaskId,
-      );
+      do {
+        const data = await getTasks(page, 50);
+
+        foundTask = (data.tasks || []).find(
+          (item) => String(item._id) === String(normalizedTaskId),
+        );
+
+        totalPages = data.totalPages || 1;
+        page += 1;
+      } while (!foundTask && page <= totalPages);
 
       if (!foundTask) {
         setError("Task not found.");
         return;
       }
 
-      setAssignedTo(foundTask.assignedTo || null);
-
-      if (isAdmin) {
-        try {
-          setIsLoadingEmployees(true);
-          const teamMembers = await getTeamMembers();
-
-          setEmployees(
-            teamMembers.filter((member) => member.role === "employee"),
-          );
-        } catch (err) {
-          console.error("Loading employees failed:", err);
-        } finally {
-          setIsLoadingEmployees(false);
-        }
-      }
-
       setTitle(foundTask.title || "");
       setDescription(foundTask.description || "");
       setPriority(foundTask.priority || "medium");
       setStatus(foundTask.status || "todo");
+      setAssignedTo(foundTask.assignedTo || "");
 
       if (foundTask.dueDate) {
         const parsedDate = new Date(foundTask.dueDate);
 
-        setDueDate(
-          Number.isNaN(parsedDate.getTime())
-            ? ""
-            : parsedDate.toISOString().slice(0, 10),
-        );
+        if (!Number.isNaN(parsedDate.getTime())) {
+          setSelectedDate(parsedDate);
+          setDueDate(parsedDate.toISOString().slice(0, 10));
+        } else {
+          setDueDate("");
+          setSelectedDate(new Date());
+        }
       } else {
         setDueDate("");
+        setSelectedDate(new Date());
+      }
+
+      if (canEditTask) {
+        const members = isAdmin
+          ? await getTeamMembers()
+          : await getManagerTeam();
+
+        setEmployees(members.filter((member) => member.role === "employee"));
       }
     } catch (err) {
       console.error("Loading task for editing failed:", err);
@@ -103,7 +113,7 @@ export default function EditTaskScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [normalizedTaskId, isAdmin]);
+  }, [normalizedTaskId, isAdmin, canEditTask]);
 
   useFocusEffect(
     useCallback(() => {
@@ -112,46 +122,44 @@ export default function EditTaskScreen() {
   );
 
   async function handleSave() {
-    if (!title.trim()) {
+    if (canEditTask && !title.trim()) {
       Alert.alert("Missing title", "Please enter a task title.");
-      return;
-    }
-
-    if (dueDate.trim() && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate.trim())) {
-      Alert.alert(
-        "Invalid date",
-        "Please enter the date in YYYY-MM-DD format.",
-      );
-      return;
-    }
-
-    if (dueDate.trim() && Number.isNaN(Date.parse(dueDate.trim()))) {
-      Alert.alert("Invalid date", "Please enter a valid due date.");
       return;
     }
 
     try {
       setIsSaving(true);
 
-      await updateTask(normalizedTaskId, {
-        title: title.trim(),
-        description: description.trim(),
-        priority,
-        status,
-        dueDate: dueDate.trim() || null,
-        ...(isAdmin && { assignedTo }),
-      });
+      // Employees can only update the task status.
+      const updates = canEditTask
+        ? {
+            title: title.trim(),
+            description: description.trim(),
+            priority,
+            status,
+            dueDate: dueDate || null,
+            assignedTo: assignedTo || null,
+          }
+        : { status };
 
-      Alert.alert("Success", "Your task has been updated!", [
-        {
-          text: "OK",
-          onPress: () =>
-            router.replace({
-              pathname: "/task-details",
-              params: { taskId: normalizedTaskId },
-            }),
-        },
-      ]);
+      await updateTask(normalizedTaskId, updates);
+
+      Alert.alert(
+        "Success",
+        canEditTask
+          ? "Task updated successfully!"
+          : "Task status updated successfully!",
+        [
+          {
+            text: "OK",
+            onPress: () =>
+              router.replace({
+                pathname: "/task-details",
+                params: { taskId: normalizedTaskId },
+              }),
+          },
+        ],
+      );
     } catch (err) {
       console.error("Updating task failed:", err);
       Alert.alert("Update failed", err.message || "Unable to update task.");
@@ -194,56 +202,106 @@ export default function EditTaskScreen() {
           <Text style={styles.backLinkText}>← Back to Task Details</Text>
         </Pressable>
 
-        <Text style={styles.heading}>Edit Task</Text>
-        <Text style={styles.subtitle}>Update your task information.</Text>
+        <Text style={styles.heading}>
+          {canEditTask ? "Edit Task" : "Update Task Status"}
+        </Text>
+
+        <Text style={styles.subtitle}>
+          {canEditTask
+            ? "Update task information and assignment."
+            : "Choose the current progress of your task."}
+        </Text>
 
         <View style={styles.form}>
-          <Text style={styles.label}>Task Title *</Text>
+          {canEditTask && (
+            <>
+              <Text style={styles.label}>Task Title *</Text>
 
-          <TextInput
-            style={styles.input}
-            placeholder="Enter task title"
-            placeholderTextColor={Colors.textSecondary}
-            value={title}
-            onChangeText={setTitle}
-            maxLength={120}
-          />
+              <TextInput
+                style={styles.input}
+                placeholder="Enter task title"
+                placeholderTextColor={Colors.textSecondary}
+                value={title}
+                onChangeText={setTitle}
+                maxLength={120}
+              />
 
-          <Text style={styles.label}>Description</Text>
+              <Text style={styles.label}>Description</Text>
 
-          <TextInput
-            style={[styles.input, styles.textArea]}
-            placeholder="Describe your task..."
-            placeholderTextColor={Colors.textSecondary}
-            value={description}
-            onChangeText={setDescription}
-            multiline
-            textAlignVertical="top"
-          />
+              <TextInput
+                style={[styles.input, styles.textArea]}
+                placeholder="Describe your task..."
+                placeholderTextColor={Colors.textSecondary}
+                value={description}
+                onChangeText={setDescription}
+                multiline
+                textAlignVertical="top"
+              />
 
-          <Text style={styles.label}>Priority</Text>
+              <Text style={styles.label}>Assign Employee</Text>
 
-          <View style={styles.optionsRow}>
-            {priorities.map((item) => (
               <Pressable
-                key={item}
                 style={[
-                  styles.option,
-                  priority === item && styles.selectedOption,
+                  styles.assignmentOption,
+                  assignedTo === "" && styles.selectedOption,
                 ]}
-                onPress={() => setPriority(item)}
+                onPress={() => setAssignedTo("")}
               >
                 <Text
                   style={[
                     styles.optionText,
-                    priority === item && styles.selectedOptionText,
+                    assignedTo === "" && styles.selectedOptionText,
                   ]}
                 >
-                  {item.charAt(0).toUpperCase() + item.slice(1)}
+                  Leave Unassigned
                 </Text>
               </Pressable>
-            ))}
-          </View>
+
+              {employees.map((employee) => (
+                <Pressable
+                  key={employee.id}
+                  style={[
+                    styles.assignmentOption,
+                    assignedTo === employee.id && styles.selectedOption,
+                  ]}
+                  onPress={() => setAssignedTo(employee.id)}
+                >
+                  <Text
+                    style={[
+                      styles.optionText,
+                      assignedTo === employee.id && styles.selectedOptionText,
+                    ]}
+                  >
+                    {employee.name}
+                  </Text>
+                </Pressable>
+              ))}
+
+              <Text style={styles.label}>Priority</Text>
+
+              <View style={styles.optionsRow}>
+                {priorities.map((item) => (
+                  <Pressable
+                    key={item}
+                    style={[
+                      styles.option,
+                      priority === item && styles.selectedOption,
+                    ]}
+                    onPress={() => setPriority(item)}
+                  >
+                    <Text
+                      style={[
+                        styles.optionText,
+                        priority === item && styles.selectedOptionText,
+                      ]}
+                    >
+                      {item.charAt(0).toUpperCase() + item.slice(1)}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </>
+          )}
 
           <Text style={styles.label}>Status</Text>
 
@@ -269,71 +327,60 @@ export default function EditTaskScreen() {
             ))}
           </View>
 
-          {isAdmin && (
+          {canEditTask && (
             <>
-              <Text style={styles.label}>Assigned To</Text>
+              <Text style={styles.label}>Due Date</Text>
 
-              {isLoadingEmployees ? (
-                <ActivityIndicator color={Colors.primary} />
-              ) : (
-                <View style={styles.statusOptions}>
-                  <Pressable
-                    style={[
-                      styles.statusOption,
-                      assignedTo === null && styles.selectedOption,
-                    ]}
-                    onPress={() => setAssignedTo(null)}
-                  >
-                    <Text
-                      style={[
-                        styles.optionText,
-                        assignedTo === null && styles.selectedOptionText,
-                      ]}
-                    >
-                      Leave Unassigned
-                    </Text>
-                  </Pressable>
+              <Pressable
+                style={styles.input}
+                onPress={() => setShowDatePicker(true)}
+              >
+                <Text
+                  style={{
+                    color: dueDate ? Colors.text : Colors.textSecondary,
+                  }}
+                >
+                  {dueDate || "Select a due date"}
+                </Text>
+              </Pressable>
 
-                  {employees.map((employee) => (
-                    <Pressable
-                      key={employee._id || employee.id}
-                      style={[
-                        styles.statusOption,
-                        assignedTo === (employee._id || employee.id) &&
-                          styles.selectedOption,
-                      ]}
-                      onPress={() => setAssignedTo(employee._id || employee.id)}
-                    >
-                      <Text
-                        style={[
-                          styles.optionText,
-                          assignedTo === (employee._id || employee.id) &&
-                            styles.selectedOptionText,
-                        ]}
-                      >
-                        {employee.name} ({employee.email})
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
+              {showDatePicker && (
+                <DateTimePicker
+                  value={selectedDate}
+                  mode="date"
+                  display={Platform.OS === "ios" ? "spinner" : "default"}
+                  onChange={(event, date) => {
+                    setShowDatePicker(false);
+
+                    if (event.type === "set" && date) {
+                      setSelectedDate(date);
+
+                      const year = date.getFullYear();
+                      const month = String(date.getMonth() + 1).padStart(
+                        2,
+                        "0",
+                      );
+                      const day = String(date.getDate()).padStart(2, "0");
+
+                      setDueDate(`${year}-${month}-${day}`);
+                    }
+                  }}
+                />
               )}
+
+              <Pressable
+                onPress={() => {
+                  setDueDate("");
+                  setSelectedDate(new Date());
+                  setShowDatePicker(false);
+                }}
+              >
+                <Text style={styles.helperText}>
+                  Clear deadline (leave task without a due date).
+                </Text>
+              </Pressable>
             </>
           )}
-
-          <Text style={styles.label}>Due Date</Text>
-
-          <TextInput
-            style={styles.input}
-            placeholder="YYYY-MM-DD"
-            placeholderTextColor={Colors.textSecondary}
-            value={dueDate}
-            onChangeText={setDueDate}
-            keyboardType="numbers-and-punctuation"
-          />
-
-          <Text style={styles.helperText}>
-            Leave empty if this task has no deadline.
-          </Text>
 
           <Pressable
             style={[styles.button, isSaving && styles.disabledButton]}
@@ -343,7 +390,9 @@ export default function EditTaskScreen() {
             {isSaving ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <Text style={styles.buttonText}>Save Changes</Text>
+              <Text style={styles.buttonText}>
+                {canEditTask ? "Save Changes" : "Update Status"}
+              </Text>
             )}
           </Pressable>
         </View>
@@ -403,9 +452,12 @@ const styles = StyleSheet.create({
     padding: Theme.spacing.md,
     fontSize: Theme.fontSize.md,
     color: Colors.text,
+    justifyContent: "center",
+    minHeight: 48,
   },
   textArea: {
     height: 110,
+    textAlignVertical: "top",
   },
   optionsRow: {
     flexDirection: "row",
@@ -415,6 +467,14 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     alignItems: "center",
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Theme.radius.md,
+    backgroundColor: Colors.background,
+  },
+  assignmentOption: {
+    padding: Theme.spacing.md,
+    marginBottom: Theme.spacing.sm,
     borderWidth: 1,
     borderColor: Colors.border,
     borderRadius: Theme.radius.md,
@@ -446,7 +506,7 @@ const styles = StyleSheet.create({
   helperText: {
     fontSize: Theme.fontSize.sm,
     color: Colors.textSecondary,
-    marginTop: 6,
+    marginTop: 8,
   },
   button: {
     backgroundColor: Colors.primary,

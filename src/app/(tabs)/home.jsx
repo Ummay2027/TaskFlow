@@ -1,15 +1,20 @@
-import { useRouter } from "expo-router";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 
 import Colors from "../../constants/colors";
 import Theme from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
-<<<<<<< Updated upstream
-
-export default function HomeScreen() {
-  const router = useRouter();
-  const { user, logout, isAdmin } = useAuth();
-=======
 import { getUnreadNotificationCount } from "../../services/notificationService";
 import { getTasks } from "../../services/taskService";
 
@@ -32,7 +37,6 @@ export default function HomeScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [unreadCount, setUnreadCount] = useState(0);
-
   const [refreshing, setRefreshing] = useState(false);
 
   const handleRefresh = async () => {
@@ -74,7 +78,7 @@ export default function HomeScreen() {
 
           return dateB - dateA;
         })
-        .slice(0, 5);
+        .slice(0, 3);
 
       setRecentTasks(latestTasks);
 
@@ -135,7 +139,6 @@ export default function HomeScreen() {
       loadStatistics();
     }, [loadStatistics]),
   );
->>>>>>> Stashed changes
 
   async function handleLogout() {
     try {
@@ -146,13 +149,6 @@ export default function HomeScreen() {
     }
   }
 
-<<<<<<< Updated upstream
-  return (
-    <View style={styles.container}>
-      <View style={styles.logo}>
-        <Text style={styles.logoText}>T</Text>
-      </View>
-=======
   const completionPercentage =
     stats.total > 0 ? Math.round((stats.completed / stats.total) * 100) : 0;
 
@@ -218,7 +214,9 @@ export default function HomeScreen() {
 
   return (
     <ScrollView
+      style={styles.scrollView}
       contentContainerStyle={styles.container}
+      showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -236,34 +234,7 @@ export default function HomeScreen() {
             style={styles.brandLogo}
             resizeMode="contain"
           />
->>>>>>> Stashed changes
-
-      <Text style={styles.title}>
-        {isAdmin ? "Admin Dashboard" : "Employee Dashboard"}
-      </Text>
-
-      <Text style={styles.subtitle}>Welcome, {user?.name || "there"}!</Text>
-
-      <Text style={styles.description}>
-        {isAdmin
-          ? "Manage your tasks and get ready to coordinate your team with TaskFlow."
-          : "Stay organized, manage your tasks, and keep your work on track."}
-      </Text>
-
-      <View style={styles.dashboardCard}>
-        <Text style={styles.cardTitle}>Your Account</Text>
-
-        <Text style={styles.userInfo}>{user?.name}</Text>
-        <Text style={styles.userEmail}>{user?.email}</Text>
-
-        <View style={styles.roleBadge}>
-          <Text style={styles.userRole}>{isAdmin ? "ADMIN" : "EMPLOYEE"}</Text>
         </View>
-<<<<<<< Updated upstream
-      </View>
-
-      <View style={styles.actions}>
-=======
 
         <View style={styles.headerActions}>
           <Pressable
@@ -314,7 +285,7 @@ export default function HomeScreen() {
         </Text>
 
         <Text style={styles.title}>
-          Hello, {user.role?.charAt(0).toUpperCase() + user.role?.slice(1)} 👋
+          Hello, {user?.role?.charAt(0).toUpperCase() + user?.role?.slice(1)} 👋
         </Text>
 
         <Text style={styles.subtitle}>
@@ -540,7 +511,6 @@ export default function HomeScreen() {
       <View style={styles.actionsSection}>
         <Text style={styles.sectionTitle}>Quick Actions</Text>
 
->>>>>>> Stashed changes
         <Pressable
           style={styles.primaryButton}
           onPress={() => router.push("/tasks")}
@@ -548,194 +518,45 @@ export default function HomeScreen() {
           <Text style={styles.primaryButtonText}>View Tasks</Text>
         </Pressable>
 
-        <Pressable
-          style={styles.secondaryButton}
-          onPress={() => router.push("/add-task")}
-        >
-          <Text style={styles.secondaryButtonText}>+ Add New Task</Text>
+        <Pressable style={styles.secondaryButton} onPress={handleLogout}>
+          <Text style={styles.logoutButtonText}>Sign Out</Text>
         </Pressable>
       </View>
-
-      <Pressable style={styles.logoutButton} onPress={handleLogout}>
-<<<<<<< Updated upstream
-=======
-        <Ionicons name="log-out-outline" size={19} color={Colors.border} />
->>>>>>> Stashed changes
-        <Text style={styles.logoutButtonText}>Sign Out</Text>
-      </Pressable>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  scrollView: {
     flex: 1,
-    width: "100%",
     backgroundColor: Colors.background,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: Theme.spacing.lg,
   },
-  logo: {
-    width: 72,
-    height: 72,
-    backgroundColor: Colors.primary,
-    borderRadius: Theme.radius.lg,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  logoText: {
-    color: "#FFFFFF",
-    fontSize: 36,
-    fontWeight: "bold",
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: "bold",
-    color: Colors.text,
-    marginTop: Theme.spacing.md,
-    textAlign: "center",
-  },
-  subtitle: {
-    fontSize: Theme.fontSize.lg,
-    color: Colors.textSecondary,
-    marginTop: Theme.spacing.sm,
-  },
-  description: {
-    fontSize: Theme.fontSize.md,
-    color: Colors.textSecondary,
-    textAlign: "center",
-    lineHeight: 24,
-    maxWidth: 420,
-    marginVertical: Theme.spacing.lg,
-  },
-  dashboardCard: {
+  container: {
     width: "100%",
-    maxWidth: 360,
-    backgroundColor: Colors.surface,
-    padding: Theme.spacing.lg,
-    borderRadius: Theme.radius.lg,
-    borderWidth: 1,
-    borderColor: Colors.border,
+    paddingHorizontal: Theme.spacing.lg,
+    paddingTop: 55,
+    paddingBottom: 125,
   },
-  cardTitle: {
-    fontSize: Theme.fontSize.lg,
-    fontWeight: "bold",
-    color: Colors.text,
-    marginBottom: Theme.spacing.md,
-  },
-  userInfo: {
-    fontSize: Theme.fontSize.md,
-    fontWeight: "600",
-    color: Colors.text,
-  },
-  userEmail: {
-    fontSize: Theme.fontSize.md,
-    color: Colors.textSecondary,
-    marginTop: Theme.spacing.xs,
-  },
-  roleBadge: {
-    alignSelf: "flex-start",
-    backgroundColor: "rgba(79,70,229,0.10)",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: Theme.radius.full,
-    marginTop: Theme.spacing.md,
-  },
-  userRole: {
-    fontSize: Theme.fontSize.sm,
-    fontWeight: "700",
-    color: Colors.primary,
-  },
-  actions: {
-    width: "100%",
-    maxWidth: 360,
-    marginTop: Theme.spacing.lg,
-    gap: Theme.spacing.sm,
-  },
-  primaryButton: {
-    height: 52,
-    backgroundColor: Colors.primary,
-    borderRadius: Theme.radius.md,
+  header: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    justifyContent: "space-between",
+    marginBottom: 34,
   },
-  primaryButtonText: {
-    color: "#FFFFFF",
-    fontSize: Theme.fontSize.md,
-    fontWeight: "700",
-  },
-  secondaryButton: {
-    height: 52,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.primary,
-    borderRadius: Theme.radius.md,
+  brand: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-  },
-  secondaryButtonText: {
-    color: Colors.primary,
-    fontSize: Theme.fontSize.md,
-    fontWeight: "700",
-  },
-  logoutButton: {
-    width: "100%",
-    maxWidth: 360,
-    height: 54,
-    backgroundColor: Colors.error,
-    borderRadius: 10,
-    alignItems: "center",
-    backgroundColor: Colors.error,
-    borderRadius: 15,
-    justifyContent: "center",
-    marginTop: Theme.spacing.lg,
-  },
-  logoutButtonText: {
-<<<<<<< Updated upstream
-    color: "#FFFFFF",
-    fontSize: 16,
-=======
-    color: Colors.border,
-    fontSize: 14,
-    fontWeight: "700",
+    gap: 10,
   },
   brandLogo: {
     width: 44,
     height: 44,
-  },
-  nameRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-
-  welcomeName: {
-    fontSize: 24,
-    fontWeight: "800",
-    color: Colors.text,
-  },
-
-  roleBadge: {
-    backgroundColor: "#EEF2FF",
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 20,
-  },
-
-  roleBadgeText: {
-    color: Colors.primary,
-    fontSize: 10,
->>>>>>> Stashed changes
-    fontWeight: "700",
   },
   headerActions: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
   },
-
   notificationButton: {
     width: 42,
     height: 42,
@@ -746,7 +567,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-
   notificationBadge: {
     position: "absolute",
     top: -4,
@@ -761,30 +581,225 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: Colors.background,
   },
-
   notificationBadgeText: {
     color: "#FFFFFF",
     fontSize: 9,
     fontWeight: "800",
   },
-
+  profileButton: {
+    borderWidth: 2,
+    borderColor: "#E0E7FF",
+    borderRadius: 24,
+    padding: 2,
+  },
+  profileAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+  },
+  profileAvatarFallback: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  profileInitials: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "800",
+  },
+  welcomeSection: {
+    marginBottom: 30,
+  },
+  eyebrow: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: Colors.primary,
+    letterSpacing: 1.5,
+    marginBottom: 10,
+  },
+  title: {
+    fontSize: 29,
+    fontWeight: "800",
+    color: Colors.text,
+    letterSpacing: -0.8,
+  },
+  subtitle: {
+    fontSize: 14,
+    lineHeight: 22,
+    color: Colors.textSecondary,
+    marginTop: 9,
+  },
+  statisticsSection: {
+    width: "100%",
+  },
+  sectionHeader: {
+    marginBottom: 16,
+  },
+  sectionTitle: {
+    fontSize: 19,
+    fontWeight: "800",
+    color: Colors.text,
+  },
+  sectionCaption: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    marginTop: 4,
+  },
+  statsGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 12,
+  },
+  statCard: {
+    width: "47%",
+    flexGrow: 1,
+    backgroundColor: Colors.surface,
+    borderRadius: 17,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    minHeight: 135,
+  },
+  statIcon: {
+    width: 39,
+    height: 39,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 12,
+  },
+  statValue: {
+    fontSize: 27,
+    fontWeight: "800",
+    color: Colors.text,
+  },
+  statTitle: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    marginTop: 4,
+    fontWeight: "600",
+  },
+  progressCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: 17,
+    padding: 17,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginTop: 14,
+  },
+  progressHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  progressTitle: {
+    fontSize: 15,
+    fontWeight: "800",
+    color: Colors.text,
+  },
+  progressDescription: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    marginTop: 5,
+  },
+  progressPercentage: {
+    fontSize: 23,
+    fontWeight: "800",
+    color: Colors.primary,
+  },
+  progressBackground: {
+    height: 9,
+    backgroundColor: "#E2E8F0",
+    borderRadius: 10,
+    overflow: "hidden",
+    marginTop: 17,
+  },
+  progressFill: {
+    height: "100%",
+    backgroundColor: Colors.secondary,
+    borderRadius: 10,
+  },
+  overdueCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FFF7F7",
+    borderWidth: 1,
+    borderColor: "#FECACA",
+    borderRadius: 17,
+    padding: 15,
+    marginTop: 14,
+    gap: 11,
+  },
+  overdueIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: "#FEE2E2",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  overdueDetails: {
+    flex: 1,
+  },
+  overdueTitle: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: "#991B1B",
+  },
+  overdueSubtitle: {
+    fontSize: 11,
+    color: "#B91C1C",
+    marginTop: 4,
+  },
+  overdueValue: {
+    fontSize: 23,
+    fontWeight: "800",
+    color: "#DC2626",
+  },
+  loadingContainer: {
+    alignItems: "center",
+    padding: 35,
+    backgroundColor: Colors.surface,
+    borderRadius: 17,
+  },
+  loadingText: {
+    marginTop: 12,
+    color: Colors.textSecondary,
+    fontSize: 13,
+  },
+  errorContainer: {
+    alignItems: "center",
+    padding: 25,
+    backgroundColor: Colors.surface,
+    borderRadius: 17,
+  },
+  errorText: {
+    color: Colors.error,
+    textAlign: "center",
+    marginTop: 10,
+  },
+  retryText: {
+    color: Colors.primary,
+    fontWeight: "800",
+    marginTop: 12,
+  },
   recentSection: {
     marginTop: 30,
   },
-
   recentHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 14,
   },
-
   viewAllText: {
     color: Colors.primary,
     fontSize: 13,
     fontWeight: "700",
   },
-
   recentTaskCard: {
     backgroundColor: Colors.surface,
     borderRadius: 15,
@@ -793,32 +808,27 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
   },
-
   recentTaskTop: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 10,
   },
-
   recentTaskTitle: {
     flex: 1,
     fontSize: 14,
     fontWeight: "700",
     color: Colors.text,
   },
-
   recentStatusBadge: {
     paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: 20,
   },
-
   recentStatusText: {
     fontSize: 10,
     fontWeight: "700",
   },
-
   recentTaskFooter: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -826,31 +836,26 @@ const styles = StyleSheet.create({
     marginTop: 13,
     paddingRight: 20,
   },
-
   recentPriority: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
   },
-
   priorityDot: {
     width: 7,
     height: 7,
     borderRadius: 4,
   },
-
   recentMetaText: {
     fontSize: 10,
     color: Colors.textSecondary,
     fontWeight: "600",
   },
-
   recentChevron: {
     position: "absolute",
     right: 12,
     bottom: 14,
   },
-
   emptyRecent: {
     alignItems: "center",
     padding: 25,
@@ -859,10 +864,56 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
   },
-
   emptyRecentText: {
     color: Colors.textSecondary,
     fontSize: 13,
     marginTop: 9,
+  },
+  actionsSection: {
+    marginTop: 30,
+    gap: 12,
+  },
+  primaryButton: {
+    minHeight: 54,
+    backgroundColor: Colors.primary,
+    borderRadius: 14,
+    paddingHorizontal: 17,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  primaryButtonText: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "800",
+  },
+  secondaryButton: {
+    minHeight: 54,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 14,
+    paddingHorizontal: 17,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  secondaryButtonText: {
+    color: Colors.primary,
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  logoutButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 28,
+    paddingVertical: 15,
+  },
+  logoutButtonText: {
+    color: Colors.error,
+    fontSize: 14,
+    fontWeight: "700",
   },
 });
