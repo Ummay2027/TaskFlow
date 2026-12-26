@@ -211,7 +211,12 @@ export default function HomeScreen() {
 
             <Pressable
               style={styles.overdueCard}
-              onPress={() => router.push("/tasks")}
+              onPress={() =>
+                router.push({
+                  pathname: "/tasks",
+                  params: { filter: "overdue" },
+                })
+              }
             >
               <View>
                 <Text style={styles.overdueTitle}>Overdue Tasks</Text>
