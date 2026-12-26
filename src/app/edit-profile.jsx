@@ -1,8 +1,10 @@
+import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -16,14 +18,53 @@ import {
 import Colors from "../constants/colors";
 import Theme from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
-import { updateMyProfile } from "../services/userService";
+import { updateMyProfile, uploadAvatar } from "../services/userService";
 
 export default function EditProfileScreen() {
   const router = useRouter();
   const { user, refreshUser } = useAuth();
 
   const [name, setName] = useState(user?.name || "");
+  const [avatarUri, setAvatarUri] = useState(user?.avatarUrl || null);
+  const [selectedImageUri, setSelectedImageUri] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isPicking, setIsPicking] = useState(false);
+
+  async function handleChoosePhoto() {
+    try {
+      setIsPicking(true);
+
+      const permission =
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (!permission.granted) {
+        Alert.alert(
+          "Permission Required",
+          "Please allow TaskFlow to access your photos.",
+        );
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+
+      if (!result.canceled && result.assets?.length > 0) {
+        setAvatarUri(result.assets[0].uri);
+        setSelectedImageUri(result.assets[0].uri);
+      }
+    } catch (error) {
+      Alert.alert(
+        "Photo Selection Failed",
+        error.message || "Could not select your photo.",
+      );
+    } finally {
+      setIsPicking(false);
+    }
+  }
 
   async function handleSave() {
     const trimmedName = name.trim();
@@ -36,15 +77,29 @@ export default function EditProfileScreen() {
       return;
     }
 
-    if (trimmedName === user?.name) {
-      Alert.alert("No Changes", "Your name has not been changed.");
+    const nameChanged = trimmedName !== user?.name;
+    const photoChanged = Boolean(selectedImageUri);
+
+    if (!nameChanged && !photoChanged) {
+      Alert.alert("No Changes", "You haven't changed your profile.");
       return;
     }
 
     try {
       setIsSaving(true);
 
-      await updateMyProfile({ name: trimmedName });
+      const updates = {};
+
+      if (nameChanged) {
+        updates.name = trimmedName;
+      }
+
+      if (photoChanged) {
+        const uploadedAvatarUrl = await uploadAvatar(selectedImageUri);
+        updates.avatarUrl = uploadedAvatarUrl;
+      }
+
+      await updateMyProfile(updates);
       await refreshUser();
 
       Alert.alert("Success", "Your profile has been updated.", [
@@ -71,6 +126,14 @@ export default function EditProfileScreen() {
     );
   }
 
+  const initials = user.name
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase();
+
   return (
     <KeyboardAvoidingView
       style={styles.container}
@@ -89,6 +152,39 @@ export default function EditProfileScreen() {
         <Text style={styles.subtitle}>Update your personal information.</Text>
 
         <View style={styles.formCard}>
+          <Text style={styles.sectionTitle}>Profile Photo</Text>
+
+          <View style={styles.avatarSection}>
+            {avatarUri ? (
+              <Image source={{ uri: avatarUri }} style={styles.avatar} />
+            ) : (
+              <View style={styles.avatarPlaceholder}>
+                <Text style={styles.avatarInitials}>{initials || "?"}</Text>
+              </View>
+            )}
+
+            <Pressable
+              style={[
+                styles.photoButton,
+                (isPicking || isSaving) && styles.disabledButton,
+              ]}
+              onPress={handleChoosePhoto}
+              disabled={isPicking || isSaving}
+            >
+              {isPicking ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.photoButtonText}>Choose Photo</Text>
+              )}
+            </Pressable>
+
+            <Text style={styles.helperText}>
+              Select and crop a square photo for your profile.
+            </Text>
+          </View>
+
+          <View style={styles.sectionDivider} />
+
           <Text style={styles.sectionTitle}>Personal Information</Text>
 
           <Text style={styles.inputLabel}>Full Name</Text>
@@ -121,10 +217,13 @@ export default function EditProfileScreen() {
         <Pressable
           style={[styles.saveButton, isSaving && styles.disabledButton]}
           onPress={handleSave}
-          disabled={isSaving}
+          disabled={isSaving || isPicking}
         >
           {isSaving ? (
-            <ActivityIndicator color="#FFFFFF" />
+            <View style={styles.savingContent}>
+              <ActivityIndicator color="#FFFFFF" />
+              <Text style={styles.saveButtonText}>Saving Profile...</Text>
+            </View>
           ) : (
             <Text style={styles.saveButtonText}>Save Changes</Text>
           )}
@@ -188,6 +287,53 @@ const styles = StyleSheet.create({
     color: Colors.text,
     marginBottom: Theme.spacing.lg,
   },
+  avatarSection: {
+    alignItems: "center",
+    marginBottom: Theme.spacing.md,
+  },
+  avatar: {
+    width: 110,
+    height: 110,
+    borderRadius: 55,
+    backgroundColor: Colors.border,
+    marginBottom: Theme.spacing.md,
+  },
+  avatarPlaceholder: {
+    width: 110,
+    height: 110,
+    borderRadius: 55,
+    backgroundColor: Colors.primary,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: Theme.spacing.md,
+  },
+  avatarInitials: {
+    color: "#FFFFFF",
+    fontSize: 34,
+    fontWeight: "700",
+  },
+  photoButton: {
+    backgroundColor: Colors.primary,
+    paddingVertical: Theme.spacing.sm,
+    paddingHorizontal: Theme.spacing.lg,
+    borderRadius: Theme.radius.md,
+  },
+  photoButtonText: {
+    color: "#FFFFFF",
+    fontWeight: "700",
+    fontSize: Theme.fontSize.sm,
+  },
+  helperText: {
+    fontSize: Theme.fontSize.sm,
+    color: Colors.textSecondary,
+    marginTop: Theme.spacing.xs,
+    marginBottom: Theme.spacing.lg,
+  },
+  sectionDivider: {
+    height: 1,
+    backgroundColor: Colors.border,
+    marginBottom: Theme.spacing.lg,
+  },
   inputLabel: {
     fontSize: Theme.fontSize.sm,
     fontWeight: "600",
@@ -215,12 +361,6 @@ const styles = StyleSheet.create({
     fontSize: Theme.fontSize.md,
     color: Colors.textSecondary,
   },
-  helperText: {
-    fontSize: Theme.fontSize.sm,
-    color: Colors.textSecondary,
-    marginTop: Theme.spacing.xs,
-    marginBottom: Theme.spacing.lg,
-  },
   saveButton: {
     backgroundColor: Colors.primary,
     padding: Theme.spacing.md,
@@ -230,6 +370,11 @@ const styles = StyleSheet.create({
   },
   disabledButton: {
     opacity: 0.6,
+  },
+  savingContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Theme.spacing.sm,
   },
   saveButtonText: {
     color: "#FFFFFF",
