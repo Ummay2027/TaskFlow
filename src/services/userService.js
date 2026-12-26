@@ -54,3 +54,11 @@ export async function assignEmployeeToManager(userId, managerId) {
     body: JSON.stringify({ managerId }),
   });
 }
+
+// Update the logged-in user's own profile
+export async function updateMyProfile(profileData) {
+  return request("/profile", {
+    method: "PATCH",
+    body: JSON.stringify(profileData),
+  });
+}
