@@ -66,6 +66,30 @@ export function AuthProvider({ children }) {
     setUser(user);
   }
 
+  async function refreshUser() {
+    const currentToken = await getToken();
+
+    if (!currentToken) {
+      return;
+    }
+
+    const response = await fetch(`${API_URL}/api/auth/me`, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${currentToken}`,
+      },
+    });
+
+    const data = await response.json();
+
+    if (!response.ok || !data.success || !data.user) {
+      throw new Error(data.message || "Could not refresh user information.");
+    }
+
+    await saveUser(data.user);
+    setUser(data.user);
+  }
+
   async function logout() {
     await removeToken();
 
@@ -84,6 +108,7 @@ export function AuthProvider({ children }) {
         isLoading,
         login,
         logout,
+        refreshUser,
         isAuthenticated: !!token && !!user,
         isAdmin,
         isEmployee,

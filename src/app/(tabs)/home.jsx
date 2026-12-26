@@ -17,7 +17,8 @@ import { getTasks } from "../../services/taskService";
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { user, logout, isAdmin } = useAuth();
+  const { user, logout, isAdmin, refreshUser } = useAuth();
+  const isManager = user?.role === "manager";
 
   const [stats, setStats] = useState({
     total: 0,
@@ -96,6 +97,10 @@ export default function HomeScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      refreshUser().catch((err) => {
+        console.error("Profile refresh failed:", err);
+      });
+
       loadStatistics();
     }, [loadStatistics]),
   );
@@ -140,7 +145,11 @@ export default function HomeScreen() {
       </View>
 
       <Text style={styles.title}>
-        {isAdmin ? "Admin Dashboard" : "Employee Dashboard"}
+        {isAdmin
+          ? "Admin Dashboard"
+          : isManager
+            ? "Manager Dashboard"
+            : "Employee Dashboard"}
       </Text>
 
       <Text style={styles.subtitle}>Welcome, {user?.name || "there"}!</Text>
@@ -148,7 +157,9 @@ export default function HomeScreen() {
       <Text style={styles.description}>
         {isAdmin
           ? "Manage your tasks and coordinate your team with TaskFlow."
-          : "Stay organized, manage your tasks, and keep your work on track."}
+          : isManager
+            ? "Manage your team, assign tasks, and track progress with TaskFlow."
+            : "Stay organized, manage your tasks, and keep your work on track."}
       </Text>
 
       <View style={styles.dashboardCard}>
@@ -158,7 +169,9 @@ export default function HomeScreen() {
         <Text style={styles.userEmail}>{user?.email}</Text>
 
         <View style={styles.roleBadge}>
-          <Text style={styles.userRole}>{isAdmin ? "ADMIN" : "EMPLOYEE"}</Text>
+          <Text style={styles.userRole}>
+            {user?.role?.toUpperCase() || "EMPLOYEE"}
+          </Text>
         </View>
       </View>
 
@@ -264,12 +277,14 @@ export default function HomeScreen() {
           <Text style={styles.primaryButtonText}>View Tasks</Text>
         </Pressable>
 
-        <Pressable
-          style={styles.secondaryButton}
-          onPress={() => router.push("/add-task")}
-        >
-          <Text style={styles.secondaryButtonText}>+ Add New Task</Text>
-        </Pressable>
+        {(isAdmin || user?.role === "manager") && (
+          <Pressable
+            style={styles.secondaryButton}
+            onPress={() => router.push("/add-task")}
+          >
+            <Text style={styles.secondaryButtonText}>+ Add New Task</Text>
+          </Pressable>
+        )}
       </View>
 
       <Pressable style={styles.logoutButton} onPress={handleLogout}>

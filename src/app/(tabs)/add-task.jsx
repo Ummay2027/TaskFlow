@@ -1,5 +1,5 @@
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { useRouter } from "expo-router";
+import { Redirect, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -18,11 +18,13 @@ import Colors from "../../constants/colors";
 import Theme from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
 import { createTask } from "../../services/taskService";
-import { getTeamMembers } from "../../services/userService";
+import { getManagerTeam, getTeamMembers } from "../../services/userService";
 
 export default function AddTaskScreen() {
   const router = useRouter();
-  const { isAdmin } = useAuth();
+  const { isAdmin, user } = useAuth();
+  const isManager = user?.role === "manager";
+  const canCreateTasks = isAdmin || isManager;
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -37,12 +39,15 @@ export default function AddTaskScreen() {
   const [isLoadingEmployees, setIsLoadingEmployees] = useState(false);
 
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!canCreateTasks) return;
 
     async function loadEmployees() {
       try {
         setIsLoadingEmployees(true);
-        const members = await getTeamMembers();
+
+        const members = isAdmin
+          ? await getTeamMembers()
+          : await getManagerTeam();
 
         setEmployees(members.filter((member) => member.role === "employee"));
       } catch (error) {
@@ -53,7 +58,7 @@ export default function AddTaskScreen() {
     }
 
     loadEmployees();
-  }, [isAdmin]);
+  }, [canCreateTasks, isAdmin]);
 
   async function handleCreateTask() {
     if (!title.trim()) {
@@ -69,7 +74,7 @@ export default function AddTaskScreen() {
         description: description.trim(),
         priority,
         dueDate: dueDate.trim() || null,
-        ...(isAdmin && selectedEmployee
+        ...(canCreateTasks && selectedEmployee
           ? { assignedTo: selectedEmployee.id }
           : {}),
       });
@@ -85,6 +90,10 @@ export default function AddTaskScreen() {
     } finally {
       setIsSaving(false);
     }
+  }
+
+  if (!canCreateTasks) {
+    return <Redirect href="/home" />;
   }
 
   return (
@@ -124,7 +133,7 @@ export default function AddTaskScreen() {
             maxLength={2000}
           />
 
-          {isAdmin && (
+          {canCreateTasks && (
             <>
               <Text style={styles.label}>Assign To</Text>
 

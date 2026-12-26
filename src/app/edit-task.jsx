@@ -18,7 +18,7 @@ import Colors from "../constants/colors";
 import Theme from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
 import { getTasks, updateTask } from "../services/taskService";
-import { getTeamMembers } from "../services/userService";
+import { getManagerTeam, getTeamMembers } from "../services/userService";
 
 const priorities = ["low", "medium", "high"];
 
@@ -31,7 +31,10 @@ const statuses = [
 export default function EditTaskScreen() {
   const router = useRouter();
   const { taskId } = useLocalSearchParams();
-  const { isAdmin } = useAuth();
+  const { isAdmin, user } = useAuth();
+
+  const isManager = user?.role === "manager";
+  const canEditTask = isAdmin || isManager;
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -97,8 +100,11 @@ export default function EditTaskScreen() {
         setSelectedDate(new Date());
       }
 
-      if (isAdmin) {
-        const members = await getTeamMembers();
+      if (canEditTask) {
+        const members = isAdmin
+          ? await getTeamMembers()
+          : await getManagerTeam();
+
         setEmployees(members.filter((member) => member.role === "employee"));
       }
     } catch (err) {
@@ -107,7 +113,7 @@ export default function EditTaskScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [normalizedTaskId, isAdmin]);
+  }, [normalizedTaskId, isAdmin, canEditTask]);
 
   useFocusEffect(
     useCallback(() => {
@@ -116,7 +122,11 @@ export default function EditTaskScreen() {
   );
 
   async function handleSave() {
+<<<<<<< Updated upstream
     if (!title.trim()) {
+=======
+    if (canEditTask && !title.trim()) {
+>>>>>>> Stashed changes
       Alert.alert("Missing title", "Please enter a task title.");
       return;
     }
@@ -124,6 +134,7 @@ export default function EditTaskScreen() {
     try {
       setIsSaving(true);
 
+<<<<<<< Updated upstream
       const updates = {
         title: title.trim(),
         description: description.trim(),
@@ -148,6 +159,38 @@ export default function EditTaskScreen() {
             }),
         },
       ]);
+=======
+      // Employees can only update the task status.
+      const updates = canEditTask
+        ? {
+            title: title.trim(),
+            description: description.trim(),
+            priority,
+            status,
+            dueDate: dueDate || null,
+            assignedTo: assignedTo || null,
+          }
+        : { status };
+
+      await updateTask(normalizedTaskId, updates);
+
+      Alert.alert(
+        "Success",
+        canEditTask
+          ? "Task updated successfully!"
+          : "Task status updated successfully!",
+        [
+          {
+            text: "OK",
+            onPress: () =>
+              router.replace({
+                pathname: "/task-details",
+                params: { taskId: normalizedTaskId },
+              }),
+          },
+        ],
+      );
+>>>>>>> Stashed changes
     } catch (err) {
       console.error("Updating task failed:", err);
       Alert.alert("Update failed", err.message || "Unable to update task.");
@@ -190,6 +233,7 @@ export default function EditTaskScreen() {
           <Text style={styles.backLinkText}>← Back to Task Details</Text>
         </Pressable>
 
+<<<<<<< Updated upstream
         <Text style={styles.heading}>Edit Task</Text>
         <Text style={styles.subtitle}>Update your task information.</Text>
 
@@ -218,6 +262,20 @@ export default function EditTaskScreen() {
           />
 
           {isAdmin && (
+=======
+        <Text style={styles.heading}>
+          {canEditTask ? "Edit Task" : "Update Task Status"}
+        </Text>
+
+        <Text style={styles.subtitle}>
+          {canEditTask
+            ? "Update task information and assignment."
+            : "Choose the current progress of your task."}
+        </Text>
+
+        <View style={styles.form}>
+          {canEditTask ? (
+>>>>>>> Stashed changes
             <>
               <Text style={styles.label}>Assign Employee</Text>
 
@@ -362,7 +420,13 @@ export default function EditTaskScreen() {
             {isSaving ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
+<<<<<<< Updated upstream
               <Text style={styles.buttonText}>Save Changes</Text>
+=======
+              <Text style={styles.buttonText}>
+                {canEditTask ? "Save Changes" : "Update Status"}
+              </Text>
+>>>>>>> Stashed changes
             )}
           </Pressable>
         </View>
